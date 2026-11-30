@@ -20,6 +20,31 @@ import {
 } from 'lucide-react';
 import './whispers.css';
 
+const API_URL = 'http://localhost:3001';
+const USERNAME_RE = /^[a-z0-9_]{3,16}$/;
+
+// Generuje parę kluczy ECDH P-256 i kompresuje klucz publiczny do dokładnie 33 bajtów (Base64)
+async function generate33ByteIdentityKey(): Promise<string> {
+  const keyPair = await window.crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveKey', 'deriveBits']
+  );
+
+  const privJwk = await window.crypto.subtle.exportKey('jwk', keyPair.privateKey);
+  localStorage.setItem('whispers_private_key', JSON.stringify(privJwk));
+
+  const rawPub = new Uint8Array(await window.crypto.subtle.exportKey('raw', keyPair.publicKey));
+  const x = rawPub.slice(1, 33);
+  const yLastByte = rawPub[64];
+
+  const compressed = new Uint8Array(33);
+  compressed[0] = yLastByte % 2 === 0 ? 0x02 : 0x03;
+  compressed.set(x, 1);
+
+  return btoa(String.fromCharCode(...compressed));
+}
+
 interface Contact {
   id: string;
   name: string;
@@ -31,6 +56,7 @@ interface Contact {
   unread?: number;
   avatarGrad: string;
   isGroup?: boolean;
+  identityKey?: string;
 }
 
 interface Message {
@@ -56,7 +82,7 @@ const DIRECT_CONTACTS: Contact[] = [
 
 const GROUP_CONTACTS: Contact[] = [
   { id: 'g1', name: 'Projekt PPZ', handle: '5 członków', initials: 'PP', online: true, lastMessage: 'To dobrze, że dobrze.', time: '17:08', unread: 3, avatarGrad: 'avatar-grad-2', isGroup: true },
-  ];
+];
 
 const INITIAL_MESSAGES: Record<string, Message[]> = {
   '1': [
@@ -75,7 +101,6 @@ const INITIAL_MESSAGES: Record<string, Message[]> = {
     { id: 'm10', sender: 'me', text: 'Dobrze, a u ciebie?', time: '17:05', status: 'read' },
     { id: 'm11', sender: 'other', text: 'Też dobrze.', time: '17:08' },
     { id: 'm12', sender: 'me', text: 'To dobrze, że dobrze.', time: '17:10', status: 'read' },
-
   ],
 };
 
@@ -107,15 +132,16 @@ function DualKineticContacts({
   const rightHalf = filtered.filter((_, i) => i % 2 === 1);
 
   const isSearching = searchQuery.trim().length > 0;
-  const leftRender = isSearching ? leftHalf : [...leftHalf, ...leftHalf, ...leftHalf];
-  const rightRender = isSearching ? rightHalf : [...rightHalf, ...rightHalf, ...rightHalf];
+  const shouldLoop = !isSearching && filtered.length >= 6;
+  const leftRender = shouldLoop ? [...leftHalf, ...leftHalf, ...leftHalf] : leftHalf;
+  const rightRender = shouldLoop ? [...rightHalf, ...rightHalf, ...rightHalf] : rightHalf;
 
   useEffect(() => {
     initialized.current = false;
   }, [contacts]);
 
   useEffect(() => {
-    if (isSearching) return;
+    if (!shouldLoop) return;
 
     let animId: number;
     const speed = 0.35;
@@ -156,7 +182,7 @@ function DualKineticContacts({
 
     animId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(animId);
-  }, [isPaused, isSearching, contacts]);
+  }, [isPaused, shouldLoop, contacts]);
 
   const handleManualScroll = (side: 'left' | 'right') => {
     if (!isPaused) return;
@@ -235,7 +261,7 @@ function DualKineticContacts({
       </div>
 
       <AnimatePresence>
-        {isPaused && !isSearching && (
+        {isPaused && shouldLoop && (
           <motion.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -254,15 +280,16 @@ export default function WhispersApp() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [authForm, setAuthForm] = useState({
-    username: 'Mikołaj',
-    email: 'mikolaj@whispers.app',
-    password: '••••••••',
+    username: 'mikolaj',
+    password: '',
     confirmPassword: '',
   });
   const [authError, setAuthError] = useState('');
-  const [currentUser, setCurrentUser] = useState({ name: 'Mikołaj', handle: '@mikolaj' });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [currentUser, setCurrentUser] = useState({ id: '', name: 'Mikołaj', handle: '@mikolaj' });
 
   const [navTab, setNavTab] = useState<'direct' | 'groups'>('direct');
+  const [directContacts, setDirectContacts] = useState<Contact[]>(DIRECT_CONTACTS);
   const [activeContact, setActiveContact] = useState<Contact>(DIRECT_CONTACTS[0]);
   const [searchQuery, setSearchQuery] = useState('');
   const [messagesByChat, setMessagesByChat] = useState<Record<string, Message[]>>(INITIAL_MESSAGES);
@@ -271,7 +298,7 @@ export default function WhispersApp() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const currentContacts = navTab === 'direct' ? DIRECT_CONTACTS : GROUP_CONTACTS;
+  const currentContacts = navTab === 'direct' ? directContacts : GROUP_CONTACTS;
   const currentMessages = messagesByChat[activeContact.id] || [
     {
       id: 'init-e2ee',
@@ -290,27 +317,119 @@ export default function WhispersApp() {
     setTimeout(() => setToast(null), 2600);
   };
 
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  const loadUsersFromDb = async (myUserId: string) => {
+    try {
+      const res = await fetch(`${API_URL}/users`);
+      if (!res.ok) return;
+      const dbUsers: Array<{ id: string; username: string; identityKey: string }> = await res.json();
+
+      const mapped: Contact[] = dbUsers
+        .filter((u) => u.id !== myUserId)
+        .map((u, idx) => ({
+          id: u.id,
+          name: u.username.charAt(0).toUpperCase() + u.username.slice(1),
+          handle: `@${u.username}`,
+          initials: u.username.slice(0, 2).toUpperCase(),
+          online: true,
+          lastMessage: 'Klucz E2EE gotowy',
+          time: 'Baza',
+          avatarGrad: `avatar-grad-${(idx % 6) + 1}`,
+          identityKey: u.identityKey,
+        }));
+
+      if (mapped.length > 0) {
+        setDirectContacts(mapped);
+        setActiveContact(mapped[0]);
+      } else {
+        setDirectContacts(DIRECT_CONTACTS);
+        showToast('Zarejestruj 2. konto, żeby zobaczyć prawdziwych użytkowników z bazy');
+      }
+    } catch {
+      // Zostajemy na mockach
+    }
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!authForm.email.trim() || !authForm.password.trim()) {
-      setAuthError('Wypełnij wszystkie pola.');
+    setAuthError('');
+
+    const username = authForm.username.trim().toLowerCase();
+    if (!USERNAME_RE.test(username)) {
+      setAuthError('Login musi mieć 3–16 znaków (tylko małe litery, cyfry i _).');
+      return;
+    }
+    if (!authForm.password.trim()) {
+      setAuthError('Wpisz hasło.');
       return;
     }
     if (authMode === 'register' && authForm.password !== authForm.confirmPassword) {
       setAuthError('Hasła nie są identyczne.');
       return;
     }
-    setAuthError('');
-    const displayName =
-      authMode === 'register' && authForm.username.trim()
-        ? authForm.username.trim()
-        : authForm.email.split('@')[0] || 'Mikołaj';
 
+    setIsSubmitting(true);
+    try {
+      const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
+      const payload =
+        authMode === 'register'
+          ? {
+              username,
+              password: authForm.password,
+              identityKey: await generate33ByteIdentityKey(),
+            }
+          : {
+              username,
+              password: authForm.password,
+            };
+
+      const res = await fetch(`${API_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(
+          Array.isArray(data.message)
+            ? data.message[0]
+            : data.message || `Błąd serwera (${res.status})`
+        );
+        return;
+      }
+
+      const finalUsername = data.username || username;
+      const userId = String(data.userId || '');
+
+      setCurrentUser({
+        id: userId,
+        name: finalUsername.charAt(0).toUpperCase() + finalUsername.slice(1),
+        handle: `@${finalUsername}`,
+      });
+
+      await loadUsersFromDb(userId);
+      setIsLoggedIn(true);
+      showToast(
+        authMode === 'register'
+          ? `Zarejestrowano! ID w bazie: ${userId}`
+          : `Zalogowano jako @${finalUsername}`
+      );
+    } catch {
+      setAuthError('Brak połączenia z backendem (czy stoi na localhost:3001 z CORS?)');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDemoBypass = () => {
+    const fallbackName = authForm.username.trim() || 'Mikołaj';
     setCurrentUser({
-      name: displayName.charAt(0).toUpperCase() + displayName.slice(1),
-      handle: `@${displayName.toLowerCase().replace(/\s+/g, '')}`,
+      id: 'demo',
+      name: fallbackName.charAt(0).toUpperCase() + fallbackName.slice(1),
+      handle: `@${fallbackName.toLowerCase()}`,
     });
     setIsLoggedIn(true);
+    showToast('Tryb offline (demo bez backendu)');
   };
 
   const handleSendMessage = (e: React.FormEvent) => {
@@ -417,7 +536,7 @@ export default function WhispersApp() {
                 <button
                   onClick={() => {
                     setNavTab('direct');
-                    setActiveContact(DIRECT_CONTACTS[0]);
+                    if (directContacts[0]) setActiveContact(directContacts[0]);
                   }}
                   title="Wiadomości 1-na-1"
                   className="rail-btn"
@@ -656,35 +775,14 @@ export default function WhispersApp() {
               </div>
 
               <form onSubmit={handleAuthSubmit} className="auth-form">
-                <AnimatePresence mode="popLayout">
-                  {authMode === 'register' && (
-                    <motion.div
-                      key="username-field"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.2 }}
-                      className="form-group-anim"
-                    >
-                      <label className="form-label">Nazwa użytkownika</label>
-                      <input
-                        type="text"
-                        value={authForm.username}
-                        onChange={(e) => setAuthForm({ ...authForm, username: e.target.value })}
-                        placeholder="np. Mikołaj"
-                        className="form-input"
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-
                 <div>
-                  <label className="form-label">Email</label>
+                  <label className="form-label">Nazwa użytkownika (a-z, 0-9, _)</label>
                   <input
-                    type="email"
-                    value={authForm.email}
-                    onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })}
-                    placeholder="twoj@email.pl"
+                    type="text"
+                    value={authForm.username}
+                    onChange={(e) => setAuthForm({ ...authForm, username: e.target.value })}
+                    placeholder="np. mikolaj_01"
+                    maxLength={16}
                     className="form-input"
                   />
                 </div>
@@ -728,10 +826,31 @@ export default function WhispersApp() {
                   whileHover={{ scale: 1.01 }}
                   whileTap={{ scale: 0.98 }}
                   type="submit"
+                  disabled={isSubmitting}
                   className="auth-submit-btn"
                 >
-                  {authMode === 'login' ? 'Wejdź do Whispers' : 'Utwórz szyfrowane konto'}
+                  {isSubmitting
+                    ? 'Łączenie z serwerem...'
+                    : authMode === 'login'
+                    ? 'Wejdź do Whispers'
+                    : 'Utwórz szyfrowane konto'}
                 </motion.button>
+
+                <button
+                  type="button"
+                  onClick={handleDemoBypass}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#a1a1aa',
+                    fontSize: '11px',
+                    cursor: 'pointer',
+                    marginTop: '2px',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  Wejdź w tryb offline (demo)
+                </button>
               </form>
             </motion.div>
           </motion.div>

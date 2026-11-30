@@ -183,7 +183,21 @@ body {
 .status-dot--offline {
   background: #52525b;
 }
+/* Status Zaraz wracam (żółta kropka) */
+.status-dot--away {
+  background: #facc15;
+  box-shadow: 0 0 8px #facc15;
+}
 
+.ciphertext-tag {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.22);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  opacity: 0.85;
+  word-break: break-all;
+}
 .profile-meta {
   min-width: 0;
 }

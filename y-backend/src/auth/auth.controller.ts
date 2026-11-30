@@ -20,4 +20,18 @@ export class AuthController {
       identityKeyPublic: Buffer.from(body.identityKey, 'base64'),
     });
   }
+
+  @Post('login')
+  login(
+    @Body()
+    body: {
+      username: string;
+      password: string;
+    },
+  ) {
+    return this.auth.login({
+      username: body.username,
+      password: body.password,
+    });
+  }
 }

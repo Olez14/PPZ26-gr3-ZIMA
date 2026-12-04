@@ -13,12 +13,14 @@ export class AuthController {
     body: {
       username: string;
       password: string;
+      registrationId: number;
       identityKey: string;
     },
   ) {
     return this.auth.register({
       username: body.username,
       password: body.password,
+      registrationId: body.registrationId,
       identityKeyPublic: Buffer.from(body.identityKey, 'base64'),
     });
   }
@@ -30,11 +32,15 @@ export class AuthController {
     body: {
       username: string;
       password: string;
+      registrationId: number;
+      identityKey: string;
     },
   ) {
     return this.auth.login({
       username: body.username,
       password: body.password,
+      registrationId: body.registrationId,
+      identityKeyPublic: Buffer.from(body.identityKey, 'base64'),
     });
   }
 }

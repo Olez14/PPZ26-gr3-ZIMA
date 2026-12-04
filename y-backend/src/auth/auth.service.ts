@@ -4,18 +4,68 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { randomBytes, createHash } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { UsersRepository } from '../users/users.repository';
+import { DevicesRepository } from '../devices/devices.repository';
+import { AuthTokensRepository } from './auth.repository';
+import { DatabaseService } from '../database/database.service';
 
 const USERNAME_RE = /^[a-z0-9_]{3,16}$/;
+const MAX_DEVICES = 10;
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly users: UsersRepository) {}
+  constructor(
+  private readonly users: UsersRepository,
+  private readonly devices: DevicesRepository,
+  private readonly tokens: AuthTokensRepository,
+  private readonly db: DatabaseService,
+  ) {}
 
-  async register(input: {
+  //Warto zauwazyc ze pierwszy bajt w Kluczu Signala to 0x05 
+  //registrationId to 14 bitów = 16383
+  //Łączna długosc klucza Signala to 33 bajty
+  private validateDevice(registrationId: number, identityKeyPublic: Buffer) {
+    if (!Number.isInteger(registrationId) || registrationId < 0 || registrationId > 16383) {
+      throw new BadRequestException('Nieprawidłowy registrationId');
+    }
+    if (identityKeyPublic.length !== 33 || identityKeyPublic[0] !== 0x05) {
+      throw new BadRequestException('Nieprawidłowy klucz tożsamości');
+    }
+  }
+
+  // Tworzy urządzenie i token
+  private async createDeviceSession(
+    userId: string,
+    device: { registrationId: number; identityKeyPublic: Buffer },
+  ): Promise<{ deviceId: number; token: string }> {
+
+    const { maxId, count } = await this.devices.stats(this.db, userId);
+    if (count >= MAX_DEVICES) {
+      throw new ConflictException('Osiągnięto limit urządzeń');
+    }
+    const deviceId = maxId + 1;
+
+    const devicePk = await this.devices.create(this.db, {
+      userId,
+      deviceId,
+      registrationId: device.registrationId,
+      identityKeyPublic: device.identityKeyPublic,
+    });
+
+    const token = randomBytes(32);
+    const tokenHash = createHash('sha256').update(token).digest();
+    await this.tokens.create(this.db, tokenHash, devicePk);
+
+    return { deviceId, token: token.toString('base64url') };
+  }
+
+  async register(
+    input: {
     username: string;
     password: string;
+    registrationId: number;
     identityKeyPublic: Buffer;
   }): Promise<{ userId: string; username: string }> {
     const username = input.username.trim().toLowerCase();
@@ -23,23 +73,29 @@ export class AuthService {
       throw new BadRequestException('Login musi mieć 3–16 znaków (małe litery, cyfry, _)');
     }
 
+    this.validateDevice(input.registrationId, input.identityKeyPublic);
+
     if (await this.users.findByUsername(username)) {
       throw new ConflictException('Taki użytkownik już istnieje');
     }
 
     const authHash = Buffer.from(await hash(input.password));
-    const userId = await this.users.create({
-      username,
-      authHash,
-      identityKeyPublic: input.identityKeyPublic,
-    });
 
-    return { userId, username };
+    const userId = await this.users.create({ username, authHash });
+    const session = await this.createDeviceSession(userId, input);
+
+    return { userId, username, ...session };
   }
-  async login(input: {
+
+  async login(
+    input: {
     username: string;
     password: string;
+    registrationId: number;
+    identityKeyPublic: Buffer;
   }): Promise<{ userId: string; username: string }> {
+    this.validateDevice(input.registrationId, input.identityKeyPublic)
+
     const username = input.username.trim().toLowerCase();
     const user = await this.users.findByUsername(username);
 
@@ -52,9 +108,8 @@ export class AuthService {
       throw new UnauthorizedException('Nieprawidłowy login lub hasło');
     }
 
-    return {
-      userId: String(user.uid),
-      username: user.username,
-    };
+    const session = await this.createDeviceSession(String(user.uid), input);
+
+    return { userId: String(user.uid), username: user.username, ...session };
   }
 }

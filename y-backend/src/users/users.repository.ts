@@ -22,13 +22,12 @@ export class UsersRepository {
   async create(user: {
     username: string;
     authHash: Buffer;
-    identityKeyPublic: Buffer;
   }): Promise<string> {
     const [result] = await this.db.pool.execute<ResultSetHeader>(
       `INSERT INTO users
-      (username, auth_hash, identity_key_public, created_at)
-      VALUES (?, ?, ?, UTC_TIMESTAMP(3))`,
-      [user.username, user.authHash, user.identityKeyPublic],
+      (username, auth_hash, created_at)
+      VALUES (?, ?, UTC_TIMESTAMP(3))`,
+      [user.username, user.authHash],
     );
     return String(result.insertId);
   }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ResultSetHeader, RowDataPacket } from 'mysql2';
-import { DatabaseService } from '../database/database.service';
+import { DatabaseService, Db } from '../database/database.service';
 
 export interface UserRow extends RowDataPacket {
   uid: number;
@@ -19,16 +19,17 @@ export interface PublicUserRow extends RowDataPacket {
 export class UsersRepository {
   constructor(private readonly db: DatabaseService) {}
 
-  async create(user: {
+  async create(
+    db: Db = this.db.pool,
+    user: {
     username: string;
     authHash: Buffer;
-    identityKeyPublic: Buffer;
   }): Promise<string> {
-    const [result] = await this.db.pool.execute<ResultSetHeader>(
+    const [result] = await db.execute<ResultSetHeader>(
       `INSERT INTO users
-      (username, auth_hash, identity_key_public, created_at)
-      VALUES (?, ?, ?, UTC_TIMESTAMP(3))`,
-      [user.username, user.authHash, user.identityKeyPublic],
+      (username, auth_hash, created_at)
+      VALUES (?, ?, UTC_TIMESTAMP(3))`,
+      [user.username, user.authHash],
     );
     return String(result.insertId);
   }

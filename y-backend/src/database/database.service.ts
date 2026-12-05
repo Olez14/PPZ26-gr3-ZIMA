@@ -1,6 +1,8 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createPool, Pool } from 'mysql2/promise';
+import { createPool, Pool, PoolConnection  } from 'mysql2/promise';
+
+export type Db = Pick<Pool, 'execute'>;
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
@@ -22,5 +24,20 @@ export class DatabaseService implements OnModuleDestroy {
 
   async onModuleDestroy() {
     await this.pool.end();
+  }
+
+  async withTransaction<T>(fn: (conn: PoolConnection) => Promise<T>): Promise<T> {
+    const conn = await this.pool.getConnection(); //Pojedyńcze połączenie
+    try {
+      await conn.beginTransaction();
+      const result = await fn(conn);              //Wstawienie kwerend
+      await conn.commit();                        //Zatwierdzenie
+      return result;
+    } catch (err) {
+      await conn.rollback().catch(() => undefined); //Rollback - cofnięcie zmian
+      throw err;
+    } finally {
+      conn.release();
+    }
   }
 }

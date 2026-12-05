@@ -118,4 +118,11 @@ export class AuthService {
 
     return { userId: userId, username: user.username, ...session };
   }
+
+  async logout(devicePk: string): Promise<void> {
+  await this.db.withTransaction(async (conn) => {
+    await this.tokens.deleteByDevice(conn, devicePk);
+    await this.devices.remove(conn, devicePk);
+  });
+}
 }

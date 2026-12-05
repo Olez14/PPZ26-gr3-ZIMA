@@ -30,5 +30,8 @@ export class AuthTokensRepository {
     [tokenHash],
   );
   return rows[0] ?? null;
+    }
+async deleteByDevice(db: Db = this.db.pool, devicePk: string): Promise<void> {
+  await db.execute(`DELETE FROM auth_tokens WHERE device_pk = ?`, [devicePk]);
 }
 }

@@ -32,4 +32,11 @@ export class DevicesRepository {
     );
     return String(result.insertId);
   }
+
+    async remove(db: Db = this.db.pool, devicePk: string): Promise<void> {
+        await db.execute(`DELETE FROM signed_prekeys WHERE device_pk = ?`, [devicePk]);
+        await db.execute(`DELETE FROM one_time_prekeys WHERE device_pk = ?`, [devicePk]);
+        await db.execute(`DELETE FROM messages WHERE recipient_device_pk = ?`, [devicePk]);
+        await db.execute(`DELETE FROM devices WHERE id = ?`, [devicePk]);
+    }
 }

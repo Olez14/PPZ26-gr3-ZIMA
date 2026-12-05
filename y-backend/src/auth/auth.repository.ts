@@ -2,6 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { DatabaseService, Db } from '../database/database.service';
 
+
+export interface ActiveTokenRow extends RowDataPacket {
+  device_pk: string;
+  user_id: string;
+  device_id: number;
+}
+
 @Injectable()
 export class AuthTokensRepository {
   constructor(private readonly db: DatabaseService) {}
@@ -13,4 +20,15 @@ export class AuthTokensRepository {
       [tokenHash, devicePk],
     );
   }
+
+  async findActive(tokenHash: Buffer): Promise<ActiveTokenRow | null> {
+  const [rows] = await this.db.pool.execute<ActiveTokenRow[]>(
+    `SELECT devices.id AS device_pk, devices.user_id, devices.device_id
+       FROM auth_tokens
+       JOIN devices ON devices.id = auth_tokens.device_pk
+      WHERE auth_tokens.token_hash = ? AND auth_tokens.revoked_at IS NULL`,
+    [tokenHash],
+  );
+  return rows[0] ?? null;
+}
 }

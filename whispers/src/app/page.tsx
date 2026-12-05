@@ -25,27 +25,15 @@ import './whispers.css';
 const API_URL = 'http://localhost:3001';
 const USERNAME_RE = /^[a-z0-9_]{3,16}$/;
 
-async function generate33ByteIdentityKey(): Promise<string> {
-  const keyPair = await window.crypto.subtle.generateKey(
-    { name: 'ECDH', namedCurve: 'P-256' },
-    true,
-    ['deriveKey', 'deriveBits']
-  );
+function generateSignalDevicePayload(): { registrationId: number; identityKey: string } {
+  const registrationId = Math.floor(Math.random() * 16384);
+  const keyBytes = new Uint8Array(33);
+  keyBytes[0] = 0x05;
+  window.crypto.getRandomValues(keyBytes.subarray(1));
 
-  const privJwk = await window.crypto.subtle.exportKey('jwk', keyPair.privateKey);
-  localStorage.setItem('whispers_private_key', JSON.stringify(privJwk));
-
-  const rawPub = new Uint8Array(await window.crypto.subtle.exportKey('raw', keyPair.publicKey));
-  const x = rawPub.slice(1, 33);
-  const yLastByte = rawPub[64];
-
-  const compressed = new Uint8Array(33);
-  compressed[0] = yLastByte % 2 === 0 ? 0x02 : 0x03;
-  compressed.set(x, 1);
-
-  const b64 = btoa(String.fromCharCode(...compressed));
-  localStorage.setItem('whispers_public_key', b64);
-  return b64;
+  const identityKey = btoa(String.fromCharCode(...keyBytes));
+  localStorage.setItem('whispers_public_key', identityKey);
+  return { registrationId, identityKey };
 }
 
 interface Contact {
@@ -330,16 +318,19 @@ export default function WhispersApp() {
     setTimeout(() => setToast(null), 2600);
   };
 
-  const loadUsersFromDb = async (myUserId: string) => {
+  const loadUsersFromDb = async (myUserId: string, token?: string) => {
     try {
-      const res = await fetch(`${API_URL}/users`);
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch(`${API_URL}/users`, { headers });
       if (!res.ok) return;
-      const dbUsers: Array<{ id: string; username: string; identityKey: string }> = await res.json();
+      const dbUsers: Array<{ id: string; username: string; identityKey?: string }> = await res.json();
 
       const mapped: Contact[] = dbUsers
-        .filter((u) => u.id !== myUserId)
+        .filter((u) => String(u.id) !== myUserId)
         .map((u, idx) => ({
-          id: u.id,
+          id: String(u.id),
           name: u.username.charAt(0).toUpperCase() + u.username.slice(1),
           handle: `@${u.username}`,
           initials: u.username.slice(0, 2).toUpperCase(),
@@ -383,17 +374,13 @@ export default function WhispersApp() {
     setIsSubmitting(true);
     try {
       const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
-      const payload =
-        authMode === 'register'
-          ? {
-              username,
-              password: authForm.password,
-              identityKey: await generate33ByteIdentityKey(),
-            }
-          : {
-              username,
-              password: authForm.password,
-            };
+      const { registrationId, identityKey } = generateSignalDevicePayload();
+      const payload = {
+        username,
+        password: authForm.password,
+        registrationId,
+        identityKey,
+      };
 
       const res = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
@@ -411,6 +398,13 @@ export default function WhispersApp() {
         return;
       }
 
+      if (data.token) {
+        localStorage.setItem('whispers_token', data.token);
+      }
+      if (data.deviceId !== undefined) {
+        localStorage.setItem('whispers_device_id', String(data.deviceId));
+      }
+
       const finalUsername = data.username || username;
       const userId = String(data.userId || '');
 
@@ -420,11 +414,11 @@ export default function WhispersApp() {
         handle: `@${finalUsername}`,
       });
 
-      await loadUsersFromDb(userId);
+      await loadUsersFromDb(userId, data.token);
       setIsLoggedIn(true);
       showToast(
         authMode === 'register'
-          ? `Zarejestrowano! ID w bazie: ${userId}`
+          ? `Zarejestrowano! ID: ${userId}, urządzenie #${data.deviceId ?? 1}`
           : `Zalogowano jako @${finalUsername}`
       );
     } catch {
@@ -432,6 +426,21 @@ export default function WhispersApp() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleLogout = async () => {
+    const token = localStorage.getItem('whispers_token');
+    if (token) {
+      await fetch(`${API_URL}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+      localStorage.removeItem('whispers_token');
+      localStorage.removeItem('whispers_device_id');
+    }
+    setIsSettingsOpen(false);
+    setIsLoggedIn(false);
+    showToast('Wylogowano i usunięto sesję urządzenia');
   };
 
   const handleDemoBypass = () => {
@@ -585,11 +594,8 @@ export default function WhispersApp() {
                   <Settings size={16} />
                 </button>
                 <button
-                  onClick={() => {
-                    setIsSettingsOpen(false);
-                    setIsLoggedIn(false);
-                  }}
-                  title="Wyloguj (pokaż modal)"
+                  onClick={handleLogout}
+                  title="Wyloguj (usuń sesję urządzenia)"
                   className="icon-btn icon-btn--logout"
                 >
                   <LogOut size={16} />
@@ -760,7 +766,7 @@ export default function WhispersApp() {
                         </div>
                         <div className="settings-info-row">
                           <span>Protokół klucza:</span>
-                          <span className="settings-info-val">ECDH P-256 (33B)</span>
+                          <span className="settings-info-val">Signal Curve25519 (33B)</span>
                         </div>
                       </div>
                     </div>

@@ -11,7 +11,7 @@ export class UsersController {
     return rows.map((u) => ({
       id: String(u.uid),
       username: u.username,
-      identityKey: u.identity_key_public.toString('base64'),
+      identityKey: u.identity_key_public?.toString('base64') ?? '',
     }));
 }
 }

@@ -9,7 +9,7 @@ import { hash, verify } from '@node-rs/argon2';
 import { UsersRepository } from '../users/users.repository';
 import { DevicesRepository } from '../devices/devices.repository';
 import { AuthTokensRepository } from './auth.repository';
-import { DatabaseService } from '../database/database.service';
+import { DatabaseService, Db } from '../database/database.service';
 
 const USERNAME_RE = /^[a-z0-9_]{3,16}$/;
 const MAX_DEVICES = 10;
@@ -37,17 +37,18 @@ export class AuthService {
 
   // Tworzy urządzenie i token
   private async createDeviceSession(
+    conn: Db,
     userId: string,
     device: { registrationId: number; identityKeyPublic: Buffer },
   ): Promise<{ deviceId: number; token: string }> {
 
-    const { maxId, count } = await this.devices.stats(this.db, userId);
+    const { maxId, count } = await this.devices.stats(conn, userId);
     if (count >= MAX_DEVICES) {
       throw new ConflictException('Osiągnięto limit urządzeń');
     }
     const deviceId = maxId + 1;
 
-    const devicePk = await this.devices.create(this.db, {
+    const devicePk = await this.devices.create(conn, {
       userId,
       deviceId,
       registrationId: device.registrationId,
@@ -56,7 +57,7 @@ export class AuthService {
 
     const token = randomBytes(32);
     const tokenHash = createHash('sha256').update(token).digest();
-    await this.tokens.create(this.db, tokenHash, devicePk);
+    await this.tokens.create(conn, tokenHash, devicePk);
 
     return { deviceId, token: token.toString('base64url') };
   }
@@ -81,10 +82,11 @@ export class AuthService {
 
     const authHash = Buffer.from(await hash(input.password));
 
-    const userId = await this.users.create({ username, authHash });
-    const session = await this.createDeviceSession(userId, input);
-
-    return { userId, username, ...session };
+    return this.db.withTransaction(async (conn) => {
+      const userId = await this.users.create(conn, { username, authHash });
+      const session = await this.createDeviceSession(conn, userId, input);
+      return { userId, username, ...session };
+    })
   }
 
   async login(
@@ -108,8 +110,12 @@ export class AuthService {
       throw new UnauthorizedException('Nieprawidłowy login lub hasło');
     }
 
-    const session = await this.createDeviceSession(String(user.uid), input);
+    const userId = String(user.uid)
+    const session = await this.db.withTransaction(async (conn) => 
+      this.createDeviceSession(conn, userId, input)
+    )
+    
 
-    return { userId: String(user.uid), username: user.username, ...session };
+    return { userId: userId, username: user.username, ...session };
   }
 }

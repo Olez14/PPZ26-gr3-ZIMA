@@ -1171,3 +1171,242 @@ body {
     rgba(12, 9, 8, 0.5) 100%
   );
 }
+/* === Rozwijany panel ustawień === */
+.left-sector {
+  position: relative;
+}
+
+.left-sector > .profile-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  overflow: hidden;
+  transition: background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.left-sector > .profile-card.profile-card--expanded {
+  background: rgba(14, 12, 11, 0.96);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+  border-color: rgba(255, 115, 36, 0.38);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.left-lower--offset {
+  margin-top: 88px;
+  height: calc(100% - 88px);
+}
+
+.profile-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.icon-btn--active {
+  border-color: rgba(255, 115, 36, 0.7) !important;
+  background: rgba(255, 115, 36, 0.16) !important;
+  color: #fb923c !important;
+  transform: rotate(45deg);
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin-top: 14px;
+}
+
+.settings-divider {
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 115, 36, 0.35), rgba(255, 255, 255, 0.06));
+  margin-bottom: 14px;
+  flex-shrink: 0;
+}
+
+.settings-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.settings-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 115, 36, 0.35);
+  border-radius: 99px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #a1a1aa;
+}
+
+.settings-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.settings-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.settings-pill {
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: #d4d4d8;
+  font-size: 11px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.settings-pill:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}
+
+.settings-pill--active {
+  border-color: rgba(255, 115, 36, 0.65);
+  background: rgba(255, 115, 36, 0.15);
+  color: #fff;
+}
+
+.dot-mini {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.settings-input {
+  padding: 8px 12px !important;
+  font-size: 13px !important;
+}
+
+.settings-avatar-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settings-swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.settings-swatch--active {
+  border-color: #fff;
+  transform: scale(1.12);
+}
+
+.settings-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+  color: #e4e4e7;
+}
+
+.settings-switch {
+  width: 36px;
+  height: 20px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  position: relative;
+  cursor: pointer;
+  border: none;
+  transition: background 0.2s ease;
+  flex-shrink: 0;
+}
+
+.settings-switch--on {
+  background: #f97316;
+}
+
+.settings-switch-knob {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  transition: transform 0.2s ease;
+}
+
+.settings-switch--on .settings-switch-knob {
+  transform: translateX(16px);
+}
+
+.settings-info-box {
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+  color: #a1a1aa;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.settings-info-val {
+  color: #e4e4e7;
+  font-family: ui-monospace, monospace;
+}
+
+.settings-copy-btn {
+  margin-top: 4px;
+  width: 100%;
+}
+
+.status-dot--away {
+  background: #facc15;
+  box-shadow: 0 0 8px #facc15;
+}

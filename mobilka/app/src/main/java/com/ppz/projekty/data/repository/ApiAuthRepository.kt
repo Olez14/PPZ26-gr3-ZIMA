@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import org.signal.libsignal.protocol.state.PreKeyRecord
 import retrofit2.HttpException
 import java.io.IOException
 
@@ -47,6 +48,20 @@ class ApiAuthRepository(
             runCatching { api.logout("Bearer $token") }
         }
         sessionStore.clearSession()
+    }
+
+    override suspend fun refillPreKeysIfNeeded() {
+        runCatching {
+            val token = sessionStore.token.first() ?: return
+            if (api.getKeysCount().count >= MIN_PREKEYS) return
+
+            val startId = sessionStore.nextPreKeyId.first()
+            val newKeys = withContext(Dispatchers.Default) {
+                SignalKeyGenerator.generateOneTimePreKeys(startId, SignalKeyGenerator.ONE_TIME_BATCH)
+            }
+            sessionStore.addOneTimePreKeys(newKeys)
+            api.uploadKeys("Bearer $token", KeysUploadRequest(oneTimePreKeys = newKeys.map { it.toDto() }))
+        }
     }
 
     private suspend fun authCall(block: suspend () -> User): Result<User> =
@@ -85,6 +100,8 @@ class ApiAuthRepository(
         sessionStore.saveSession(response.userId, response.username, response.deviceId, response.token, keys)
         return response.toUser()
     }
+    private fun PreKeyRecord.toDto() =
+        OneTimePreKeyDto(id, keyPair.publicKey.serialize().toBase64())
 
     private fun DeviceKeys.toUploadRequest() = KeysUploadRequest(
         signedPreKey = SignedPreKeyDto(
@@ -92,9 +109,11 @@ class ApiAuthRepository(
             publicKey = signedPreKey.keyPair.publicKey.serialize().toBase64(),
             signature = signedPreKey.signature.toBase64()
         ),
-        oneTimePreKeys = oneTimePreKeys.map {
-            OneTimePreKeyDto(it.id, it.keyPair.publicKey.serialize().toBase64())
-        }
+        oneTimePreKeys = oneTimePreKeys.map { it.toDto() }
     )
+
+    private companion object {
+        const val MIN_PREKEYS = 20
+    }
 }
 

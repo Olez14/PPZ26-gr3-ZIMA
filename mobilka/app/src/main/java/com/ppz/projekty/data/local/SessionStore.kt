@@ -7,10 +7,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ppz.projekty.data.crypto.DeviceKeys
+import com.ppz.projekty.data.crypto.SignalKeyGenerator
 import com.ppz.projekty.data.crypto.toBase64
 import com.ppz.projekty.data.model.User
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.signal.libsignal.protocol.state.PreKeyRecord
 
 private val Context.sessionDataStore by preferencesDataStore(name = "session")
 
@@ -24,6 +26,7 @@ class SessionStore(private val context: Context) {
     private val registrationIdKey = intPreferencesKey("registration_id")
     private val signedPreKeyKey = stringPreferencesKey("signed_prekey")
     private val oneTimePreKeysKey = stringSetPreferencesKey("one_time_prekeys")
+    private val nextPreKeyIdKey = intPreferencesKey("next_prekey_id")
 
     val session: Flow<User?> = context.sessionDataStore.data.map { prefs ->
         val id = prefs[userIdKey]
@@ -33,6 +36,16 @@ class SessionStore(private val context: Context) {
     }
 
     val token: Flow<String?> = context.sessionDataStore.data.map { it[tokenKey] }
+
+    val nextPreKeyId: Flow<Int> = context.sessionDataStore.data.map { it[nextPreKeyIdKey] ?: (SignalKeyGenerator.ONE_TIME_BATCH + 1) }
+
+    suspend fun addOneTimePreKeys(records: List<PreKeyRecord>) {
+        context.sessionDataStore.edit { prefs ->
+            val current = prefs[oneTimePreKeysKey] ?: emptySet()
+            prefs[oneTimePreKeysKey] = current + records.map { it.serialize().toBase64() }
+            prefs[nextPreKeyIdKey] = records.maxOf { it.id } + 1
+        }
+    }
 
     suspend fun saveSession(userId: String, username: String, deviceId: Int, token: String, keys: DeviceKeys) {
         context.sessionDataStore.edit { prefs ->
@@ -44,6 +57,7 @@ class SessionStore(private val context: Context) {
             prefs[registrationIdKey] = keys.registrationId
             prefs[signedPreKeyKey] = keys.signedPreKey.serialize().toBase64()
             prefs[oneTimePreKeysKey] = keys.oneTimePreKeys.map { it.serialize().toBase64()}.toSet()
+            prefs[nextPreKeyIdKey] = keys.oneTimePreKeys.maxOf { it.id } + 1
         }
     }
 

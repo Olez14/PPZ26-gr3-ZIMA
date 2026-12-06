@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -31,6 +32,14 @@ fun AppNavHost(){
     val navController = rememberNavController()
     val startDestination: Any = remember {
         if (sessionState is SessionState.LoggedIn) Main else Login
+    }
+    LaunchedEffect(sessionState) {
+        val onLogin = navController.currentDestination?.hasRoute<Login>() == true
+        if (sessionState is SessionState.LoggedOut && !onLogin) {
+            navController.navigate(Login) {
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+        }
     }
 
 
@@ -60,12 +69,7 @@ fun AppNavHost(){
         composable<Main>{
             MainScreen(
                 onChatClick = { chatId -> navController.navigate(Chat(chatId))},
-                onLogoutClick = {
-                    appViewModel.logout()
-                    navController.navigate(Login) {
-                        popUpTo<Main> { inclusive = true }
-                    }
-                }
+                onLogoutClick = { appViewModel.logout() }
             )
         }
         composable<Chat>{

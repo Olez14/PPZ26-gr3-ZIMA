@@ -23,7 +23,12 @@ object AppContainer {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val okHttpClient = OkHttpClient.Builder()
-        .addInterceptor(AuthInterceptor { runBlocking { sessionStore.token.first() } })
+        .addInterceptor(
+            AuthInterceptor(
+                tokenProvider = { runBlocking { sessionStore.token.first() } },
+                onUnauthorized = { runBlocking { sessionStore.clearSession() } }
+            )
+        )
         .addInterceptor(
             HttpLoggingInterceptor().apply {
                 level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY

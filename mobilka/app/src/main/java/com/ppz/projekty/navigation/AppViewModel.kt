@@ -6,6 +6,7 @@ import com.ppz.projekty.data.model.User
 import com.ppz.projekty.data.repository.AuthRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -27,6 +28,11 @@ class AppViewModel(
             started = SharingStarted.Eagerly,
             initialValue = SessionState.Loading
         )
+    init {
+        viewModelScope.launch {
+            sessionState.filterIsInstance<SessionState.LoggedIn>().collect { authRepository.refillPreKeysIfNeeded() }
+        }
+    }
 
     fun logout() {
         viewModelScope.launch { authRepository.logout() }

@@ -1,0 +1,67 @@
+package com.ppz.projekty.data
+
+import android.content.Context
+import com.ppz.projekty.BuildConfig
+import com.ppz.projekty.data.local.SessionStore
+import com.ppz.projekty.data.remote.ApiService
+import com.ppz.projekty.data.remote.AuthInterceptor
+import com.ppz.projekty.data.repository.ApiAuthRepository
+import com.ppz.projekty.data.repository.ApiChatRepository
+import com.ppz.projekty.data.repository.AuthRepository
+import com.ppz.projekty.data.repository.ChatRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+
+object AppContainer {
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private val okHttpClient = OkHttpClient.Builder()
+        .addInterceptor(AuthInterceptor { runBlocking { sessionStore.token.first() } })
+        .addInterceptor(
+            HttpLoggingInterceptor().apply {
+                level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY
+                else HttpLoggingInterceptor.Level.NONE
+                redactHeader("Authorization")
+            }
+        )
+        .build()
+
+    val apiService: ApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl(BuildConfig.API_BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(ApiService::class.java)
+    }
+
+    private lateinit var appContext: Context
+
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    private val sessionStore by lazy { SessionStore(appContext) }
+
+    val authRepository: AuthRepository by lazy {
+        ApiAuthRepository(
+            api = apiService,
+            sessionStore = sessionStore,
+            json = json
+        )
+    }
+
+    val chatRepository: ChatRepository by lazy {
+        ApiChatRepository(
+            api = apiService,
+            session = authRepository.session
+        )
+    }
+}

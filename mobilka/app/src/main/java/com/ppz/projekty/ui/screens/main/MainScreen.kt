@@ -1,0 +1,111 @@
+package com.ppz.projekty.ui.screens.main
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ppz.projekty.data.AppContainer
+import com.ppz.projekty.ui.components.FlameBackground
+import com.ppz.projekty.ui.screens.chatlist.ChatListScreen
+import com.ppz.projekty.ui.screens.chatlist.ChatListViewModel
+import com.ppz.projekty.ui.theme.ProjektYTheme
+
+@Composable
+fun MainScreen(
+    onChatClick: (String) -> Unit,
+    onLogoutClick: () -> Unit
+){
+    var selectedTab by rememberSaveable { mutableStateOf(MainTab.Chats) }
+
+    BackHandler(enabled = selectedTab != MainTab.Chats) {
+        selectedTab = MainTab.Chats
+    }
+
+    FlameBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                when (selectedTab) {
+                    MainTab.Chats -> {
+                        val chatListViewModel: ChatListViewModel = viewModel {
+                            ChatListViewModel(AppContainer.chatRepository)
+                        }
+                        val chatListState by chatListViewModel.uiState.collectAsStateWithLifecycle()
+
+                        ChatListScreen(
+                            uiState = chatListState,
+                            onQueryChange = chatListViewModel::onQueryChange,
+                            onRetry = chatListViewModel::refresh,
+                            onChatClick = onChatClick,
+                            onLogoutClick = onLogoutClick
+                        )
+                    }
+
+                    MainTab.Groups -> PlaceholderTab("Grupy", "Tu pojawią sie czaty grupowe")
+                    MainTab.Profile -> PlaceholderTab("Profil", "Tu będą ustawienia profilu")
+                }
+            }
+            GlassBottomBar(
+                selected = selectedTab,
+                onSelect = { selectedTab = it }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaceholderTab(title: String, description: String) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun MainScreenPreview(){
+    ProjektYTheme {
+        MainScreen(
+            onChatClick = { },
+            onLogoutClick = { }
+        )
+    }
+}

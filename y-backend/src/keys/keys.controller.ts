@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Put, Req, UseGuards, Get } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { KeysService } from './keys.service';
 
@@ -11,5 +11,11 @@ export class KeysController {
   @Put()
   async upload(@Req() req: any, @Body() body: any) {
     await this.keys.upload(req.auth.devicePk, body);
+  }
+
+  @UseGuards(AuthGuard)
+  @Get('count')
+  countOneTime(@Req() req: any) {
+    return this.keys.countOneTime(req.auth.devicePk);
   }
 }

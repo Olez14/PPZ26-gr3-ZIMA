@@ -150,4 +150,9 @@ export class KeysService {
       }
     });
   }
+
+  async countOneTime(devicePk: string): Promise<{ count: number }> {
+    const count = await this.keys.countOneTime(devicePk);
+    return { count };
+  }
 }

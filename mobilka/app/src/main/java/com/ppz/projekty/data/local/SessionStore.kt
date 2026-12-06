@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.map
 import org.signal.libsignal.protocol.IdentityKeyPair
 import org.signal.libsignal.protocol.state.PreKeyRecord
 import android.util.Base64
+import com.ppz.projekty.data.model.capitalized
 
 private val Context.sessionDataStore by preferencesDataStore(name = "session")
 
@@ -36,7 +37,7 @@ class SessionStore(private val context: Context) {
         val id = prefs[userIdKey]
         val username = prefs[usernameKey]
         if (id == null || username == null || prefs[tokenKey] == null) null
-        else User(id = id, name = username.replaceFirstChar { it.uppercase() }, username = username)
+        else User(id = id, name = username.capitalized(), username = username)
     }
 
     val token: Flow<String?> = context.sessionDataStore.data.map { it[tokenKey] }

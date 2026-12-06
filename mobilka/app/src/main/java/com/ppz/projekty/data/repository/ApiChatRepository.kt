@@ -4,6 +4,7 @@ import com.ppz.projekty.data.model.AppSettings
 import com.ppz.projekty.data.model.Contact
 import com.ppz.projekty.data.model.Message
 import com.ppz.projekty.data.model.User
+import com.ppz.projekty.data.model.capitalized
 import com.ppz.projekty.data.model.withSettings
 import com.ppz.projekty.data.remote.ApiService
 import com.ppz.projekty.data.remote.dto.UserDto
@@ -64,7 +65,7 @@ class ApiChatRepository(
 
     private fun UserDto.toContact() = Contact(
         id = id,
-        name = username.replaceFirstChar { it.uppercase() },
+        name = username.capitalized(),
         lastMessage = "Brak wiadomości",
         time = "",
         isOnline = false

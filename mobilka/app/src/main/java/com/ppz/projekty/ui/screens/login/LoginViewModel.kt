@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class LoginUiState(
-    val email: String = "",
     val password: String = "",
     val confirmPassword: String = "",
     val username: String = "",

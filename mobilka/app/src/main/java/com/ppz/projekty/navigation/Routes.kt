@@ -10,3 +10,6 @@ data object Main
 
 @Serializable
 data class Chat(val chatId: String)
+
+@Serializable
+data object NewGroup

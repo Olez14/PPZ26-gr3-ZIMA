@@ -37,7 +37,8 @@ fun Avatar(
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
     statusColor: Color? = null,
-    gradient: Brush = avatarGradient()
+    gradient: Brush = avatarGradient(),
+    showStatus: Boolean = true
 ){
     Box(modifier = modifier.size(size)){
         Box(
@@ -55,12 +56,14 @@ fun Avatar(
             )
         }
 
-        StatusDot(
-            color = statusColor ?: if (isOnline) Emerald400 else Zinc400,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 3.dp, y = 3.dp)
-        )
+        if(showStatus) {
+            StatusDot(
+                color = statusColor ?: if (isOnline) Emerald400 else Zinc400,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 3.dp, y = 3.dp)
+            )
+        }
     }
 }
 

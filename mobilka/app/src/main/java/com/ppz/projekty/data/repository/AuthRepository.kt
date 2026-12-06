@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.Flow
 
 interface AuthRepository {
     val session: Flow<User?>
-    suspend fun login(username: String, password: String): Result<User>
-    suspend fun register(username: String, password: String): Result<User>
+    suspend fun login(username: String, password: String): Result<Unit>
+    suspend fun register(username: String, password: String): Result<Unit>
     suspend fun logout()
     suspend fun refillPreKeysIfNeeded()
     val deviceInfo: Flow<DeviceInfo?>

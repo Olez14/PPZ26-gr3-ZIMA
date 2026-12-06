@@ -47,6 +47,7 @@ import com.ppz.projekty.ui.components.Avatar
 import com.ppz.projekty.ui.components.FlameBackground
 import com.ppz.projekty.ui.components.GlassCard
 import com.ppz.projekty.ui.theme.ProjektYTheme
+import com.ppz.projekty.ui.theme.glassTextFieldColors
 import com.ppz.projekty.ui.theme.primaryGradient
 
 @Composable
@@ -199,12 +200,7 @@ private fun MessageInput(
             placeholder = { Text("Napisz wiadomość") },
             maxLines = 4,
             shape = RoundedCornerShape(24.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = Color.Black.copy(alpha = 0.3f),
-                focusedContainerColor = Color.Black.copy(alpha = 0.3f),
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                focusedBorderColor = MaterialTheme.colorScheme.primary
-            )
+            colors = glassTextFieldColors()
         )
 
         Box(

@@ -10,6 +10,8 @@ import com.ppz.projekty.data.repository.ApiAuthRepository
 import com.ppz.projekty.data.repository.ApiChatRepository
 import com.ppz.projekty.data.repository.AuthRepository
 import com.ppz.projekty.data.repository.ChatRepository
+import com.ppz.projekty.data.repository.GroupRepository
+import com.ppz.projekty.data.repository.LocalGroupRepository
 import com.ppz.projekty.data.repository.LocalSettingsRepository
 import com.ppz.projekty.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.first
@@ -76,5 +78,9 @@ object AppContainer {
 
     val settingsRepository: SettingsRepository by lazy {
         LocalSettingsRepository(SettingsStore(appContext))
+    }
+
+    val groupRepository: GroupRepository by lazy {
+        LocalGroupRepository(session = authRepository.session)
     }
 }

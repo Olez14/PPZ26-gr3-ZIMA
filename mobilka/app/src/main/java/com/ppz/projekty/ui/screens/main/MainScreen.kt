@@ -26,6 +26,8 @@ import com.ppz.projekty.data.AppContainer
 import com.ppz.projekty.ui.components.FlameBackground
 import com.ppz.projekty.ui.screens.chatlist.ChatListScreen
 import com.ppz.projekty.ui.screens.chatlist.ChatListViewModel
+import com.ppz.projekty.ui.screens.groups.GroupsScreen
+import com.ppz.projekty.ui.screens.groups.GroupsViewModel
 import com.ppz.projekty.ui.screens.profile.ProfileScreen
 import com.ppz.projekty.ui.screens.profile.ProfileViewModel
 import com.ppz.projekty.ui.theme.ProjektYTheme
@@ -33,6 +35,8 @@ import com.ppz.projekty.ui.theme.ProjektYTheme
 @Composable
 fun MainScreen(
     onChatClick: (String) -> Unit,
+    onGroupClick: (String) -> Unit,
+    onCreateGroupClick: () -> Unit,
     onLogoutClick: () -> Unit
 ){
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.Chats) }
@@ -69,7 +73,18 @@ fun MainScreen(
                         )
                     }
 
-                    MainTab.Groups -> PlaceholderTab("Grupy", "Tu pojawią sie czaty grupowe")
+                    MainTab.Groups -> {
+                        val groupsViewModel: GroupsViewModel = viewModel {
+                            GroupsViewModel(AppContainer.groupRepository)
+                        }
+                        val groupsState by groupsViewModel.uiState.collectAsStateWithLifecycle()
+
+                        GroupsScreen(
+                            uiState = groupsState,
+                            onGroupClick = onGroupClick,
+                            onCreateClick = onCreateGroupClick
+                        )
+                    }
                     MainTab.Profile -> {
                         val profileViewModel: ProfileViewModel = viewModel {
                             ProfileViewModel(
@@ -99,33 +114,14 @@ fun MainScreen(
     }
 }
 
-@Composable
-private fun PlaceholderTab(title: String, description: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
 @Preview
 @Composable
 private fun MainScreenPreview(){
     ProjektYTheme {
         MainScreen(
             onChatClick = { },
+            onGroupClick = { },
+            onCreateGroupClick = { },
             onLogoutClick = { }
         )
     }

@@ -41,8 +41,10 @@ import com.ppz.projekty.R
 import com.ppz.projekty.data.currentUser
 import com.ppz.projekty.data.model.DeviceInfo
 import com.ppz.projekty.data.model.Presence
+import com.ppz.projekty.data.model.capitalized
 import com.ppz.projekty.ui.components.Avatar
 import com.ppz.projekty.ui.components.GlassCard
+import com.ppz.projekty.ui.components.SectionLabel
 import com.ppz.projekty.ui.theme.ProjektYTheme
 import com.ppz.projekty.ui.theme.avatarColorCount
 import com.ppz.projekty.ui.theme.avatarGradient
@@ -101,7 +103,7 @@ fun ProfileScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SectionLabel("Status obecności")
+                SectionLabel("Status obecności", Modifier.padding(start = 4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Presence.entries.forEach { presence ->
                         PresenceChip(
@@ -113,14 +115,14 @@ fun ProfileScreen(
                     }
                 }
 
-                SectionLabel("Nazwa wyświetlana")
+                SectionLabel("Nazwa wyświetlana", Modifier.padding(start = 4.dp))
                 DisplayNameField(
                     savedName = uiState.settings.displayName,
-                    placeholder = user.username.replaceFirstChar { it.uppercase() },
+                    placeholder = user.username.capitalized(),
                     onSave = onDisplayNameSave
                 )
 
-                SectionLabel("Kolor awatara")
+                SectionLabel("Kolor awatara", Modifier.padding(start = 4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     repeat(avatarColorCount) { index ->
                         ColorSwatch(
@@ -139,7 +141,7 @@ fun ProfileScreen(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                SectionLabel("Informacje o koncie i E2EE")
+                SectionLabel("Informacje o koncie i E2EE", Modifier.padding(start = 4.dp))
 
                 InfoRow(label = "Protokół klucza", value = "Signal Curve25519 (33B)")
                 uiState.device?.let { device ->
@@ -206,16 +208,6 @@ fun ProfileScreen(
             }
         }
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = 1.sp
-    )
 }
 
 @Composable

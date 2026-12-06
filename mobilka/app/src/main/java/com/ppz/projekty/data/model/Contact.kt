@@ -17,3 +17,5 @@ fun String.toInitials(): String = this
     .take(2)
     .map { it.first().uppercaseChar() }
     .joinToString("")
+
+fun String.capitalized(): String = replaceFirstChar { it.uppercase() }

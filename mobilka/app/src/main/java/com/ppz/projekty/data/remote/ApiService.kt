@@ -1,10 +1,9 @@
 package com.ppz.projekty.data.remote
 
+import com.ppz.projekty.data.remote.dto.AuthRequest
 import com.ppz.projekty.data.remote.dto.AuthResponse
 import com.ppz.projekty.data.remote.dto.KeysCountResponse
 import com.ppz.projekty.data.remote.dto.KeysUploadRequest
-import com.ppz.projekty.data.remote.dto.LoginRequest
-import com.ppz.projekty.data.remote.dto.RegisterRequest
 import com.ppz.projekty.data.remote.dto.UserDto
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -15,10 +14,10 @@ import retrofit2.http.PUT
 interface ApiService {
 
     @POST("auth/register")
-    suspend fun register(@Body body: RegisterRequest): AuthResponse
+    suspend fun register(@Body body: AuthRequest): AuthResponse
 
     @POST("auth/login")
-    suspend fun login(@Body body: LoginRequest): AuthResponse
+    suspend fun login(@Body body: AuthRequest): AuthResponse
 
     @GET("users")
     suspend fun getUsers(): List<UserDto>

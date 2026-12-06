@@ -15,6 +15,8 @@ import com.ppz.projekty.data.AppContainer
 import com.ppz.projekty.ui.components.FlameBackground
 import com.ppz.projekty.ui.screens.chat.ChatScreen
 import com.ppz.projekty.ui.screens.chat.ChatViewModel
+import com.ppz.projekty.ui.screens.groups.NewGroupScreen
+import com.ppz.projekty.ui.screens.groups.NewGroupViewModel
 import com.ppz.projekty.ui.screens.login.LoginScreen
 import com.ppz.projekty.ui.screens.login.LoginViewModel
 import com.ppz.projekty.ui.screens.main.MainScreen
@@ -69,6 +71,8 @@ fun AppNavHost(){
         composable<Main>{
             MainScreen(
                 onChatClick = { chatId -> navController.navigate(Chat(chatId))},
+                onGroupClick = { },
+                onCreateGroupClick = { navController.navigate(NewGroup) },
                 onLogoutClick = { appViewModel.logout() }
             )
         }
@@ -84,6 +88,27 @@ fun AppNavHost(){
             ChatScreen(
                 uiState = uiState,
                 onSendMessage = viewModel::sendMessage,
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+        composable<NewGroup>{
+            val viewModel: NewGroupViewModel = viewModel {
+                NewGroupViewModel(
+                    groupRepository = AppContainer.groupRepository,
+                    chatRepository = AppContainer.chatRepository
+                )
+            }
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(uiState.createdGroupId) {
+                if (uiState.createdGroupId != null) navController.popBackStack()
+            }
+
+            NewGroupScreen(
+                uiState = uiState,
+                onNameChange = viewModel::onNameChange,
+                onToggleMember = viewModel::onToggleMember,
+                onCreate = viewModel::create,
                 onBackClick = { navController.popBackStack() }
             )
         }

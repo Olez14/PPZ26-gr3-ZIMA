@@ -37,7 +37,9 @@ import com.ppz.projekty.data.model.Contact
 import com.ppz.projekty.ui.components.Avatar
 import com.ppz.projekty.ui.components.FlameBackground
 import com.ppz.projekty.ui.components.GlassCard
+import com.ppz.projekty.ui.components.SectionLabel
 import com.ppz.projekty.ui.theme.ProjektYTheme
+import com.ppz.projekty.ui.theme.glassTextFieldColors
 
 
 @Composable
@@ -76,12 +78,7 @@ fun ChatListScreen(
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "ZNAJOMI",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    SectionLabel("ZNAJOMI", Modifier.padding(start = 4.dp).weight(1f))
                     Text(
                         text = "${uiState.onlineCount} online",
                         style = MaterialTheme.typography.labelSmall,
@@ -215,14 +212,7 @@ private fun SearchField(
         leadingIcon = {
             Icon(painterResource(R.drawable.outline_search_24), contentDescription = null)
         },
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = Color.Black.copy(alpha = 0.3f),
-            focusedContainerColor = Color.Black.copy(alpha = 0.3f),
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedLeadingIconColor = MaterialTheme.colorScheme.primary
-        )
+        colors = glassTextFieldColors()
     )
 }
 

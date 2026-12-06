@@ -1,6 +1,7 @@
 package com.ppz.projekty.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -40,4 +41,14 @@ val avatarColorCount: Int = avatarPalettes.size
 
 fun avatarGradient(index: Int = 0) = Brush.linearGradient(
     avatarPalettes.getOrElse(index) { avatarPalettes[0] }
+)
+
+@Composable
+fun glassTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    unfocusedContainerColor = Color.Black.copy(alpha = 0.3f),
+    focusedContainerColor = Color.Black.copy(alpha = 0.3f),
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedLeadingIconColor = MaterialTheme.colorScheme.primary
 )

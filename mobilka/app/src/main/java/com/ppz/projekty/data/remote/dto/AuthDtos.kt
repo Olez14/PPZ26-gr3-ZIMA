@@ -3,15 +3,7 @@ package com.ppz.projekty.data.remote.dto
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class LoginRequest(
-    val username: String,
-    val password: String,
-    val registrationId: Int,
-    val identityKey: String
-)
-
-@Serializable
-data class RegisterRequest(
+data class AuthRequest(
     val username: String,
     val password: String,
     val registrationId: Int,

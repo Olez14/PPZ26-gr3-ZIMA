@@ -7,12 +7,11 @@ import com.ppz.projekty.data.local.SessionStore
 import com.ppz.projekty.data.model.DeviceInfo
 import com.ppz.projekty.data.model.User
 import com.ppz.projekty.data.remote.ApiService
+import com.ppz.projekty.data.remote.dto.AuthRequest
 import com.ppz.projekty.data.remote.dto.AuthResponse
 import com.ppz.projekty.data.remote.dto.ErrorResponse
 import com.ppz.projekty.data.remote.dto.KeysUploadRequest
-import com.ppz.projekty.data.remote.dto.LoginRequest
 import com.ppz.projekty.data.remote.dto.OneTimePreKeyDto
-import com.ppz.projekty.data.remote.dto.RegisterRequest
 import com.ppz.projekty.data.remote.dto.SignedPreKeyDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -32,15 +31,19 @@ class ApiAuthRepository(
     override val session: Flow<User?> = sessionStore.session
     override val deviceInfo: Flow<DeviceInfo?> = sessionStore.deviceInfo
 
-    override suspend fun login(username: String, password: String): Result<User> = authCall {
-        val keys = generateKeys()
-        val response = api.login(LoginRequest(username, password, keys.registrationId, keys.identityKeyBase64))
-        finishAuth(response, keys)
-    }
+    override suspend fun login(username: String, password: String) =
+        authenticate(username, password, api::login)
 
-    override suspend fun register(username: String, password: String): Result<User> = authCall {
+    override suspend fun register(username: String, password: String) =
+        authenticate(username, password, api::register)
+
+    private suspend fun authenticate(
+        username: String,
+        password: String,
+        call: suspend (AuthRequest) -> AuthResponse
+    ): Result<Unit> = authCall {
         val keys = generateKeys()
-        val response = api.register(RegisterRequest(username, password, keys.registrationId, keys.identityKeyBase64))
+        val response = call(AuthRequest(username, password, keys.registrationId, keys.identityKeyBase64))
         finishAuth(response, keys)
     }
 
@@ -68,7 +71,7 @@ class ApiAuthRepository(
 
     override suspend fun preKeyCount(): Result<Int> = runCatching { api.getKeysCount().count }
 
-    private suspend fun authCall(block: suspend () -> User): Result<User> =
+    private suspend fun authCall(block: suspend () -> Unit): Result<Unit> =
         try {
             Result.success(block())
         } catch (e: HttpException) {
@@ -84,16 +87,10 @@ class ApiAuthRepository(
             .getOrElse { "Błąd serwera (${code()})" }
     }
 
-    private fun AuthResponse.toUser() = User(
-        id = userId,
-        name = username.replaceFirstChar { it.uppercase() },
-        username = username
-    )
-
     private suspend fun generateKeys(): DeviceKeys =
         withContext(Dispatchers.Default) { SignalKeyGenerator.generate() }
 
-    private suspend fun finishAuth(response: AuthResponse, keys: DeviceKeys): User {
+    private suspend fun finishAuth(response: AuthResponse, keys: DeviceKeys) {
         val bearer = "Bearer ${response.token}"
         try {
             api.uploadKeys(bearer, keys.toUploadRequest())
@@ -102,7 +99,6 @@ class ApiAuthRepository(
             throw e
         }
         sessionStore.saveSession(response.userId, response.username, response.deviceId, response.token, keys)
-        return response.toUser()
     }
     private fun PreKeyRecord.toDto() =
         OneTimePreKeyDto(id, keyPair.publicKey.serialize().toBase64())

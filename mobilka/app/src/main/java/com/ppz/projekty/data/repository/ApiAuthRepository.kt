@@ -4,6 +4,7 @@ import com.ppz.projekty.data.crypto.DeviceKeys
 import com.ppz.projekty.data.crypto.SignalKeyGenerator
 import com.ppz.projekty.data.crypto.toBase64
 import com.ppz.projekty.data.local.SessionStore
+import com.ppz.projekty.data.model.DeviceInfo
 import com.ppz.projekty.data.model.User
 import com.ppz.projekty.data.remote.ApiService
 import com.ppz.projekty.data.remote.dto.AuthResponse
@@ -29,6 +30,7 @@ class ApiAuthRepository(
 ) : AuthRepository {
 
     override val session: Flow<User?> = sessionStore.session
+    override val deviceInfo: Flow<DeviceInfo?> = sessionStore.deviceInfo
 
     override suspend fun login(username: String, password: String): Result<User> = authCall {
         val keys = generateKeys()
@@ -63,6 +65,8 @@ class ApiAuthRepository(
             api.uploadKeys("Bearer $token", KeysUploadRequest(oneTimePreKeys = newKeys.map { it.toDto() }))
         }
     }
+
+    override suspend fun preKeyCount(): Result<Int> = runCatching { api.getKeysCount().count }
 
     private suspend fun authCall(block: suspend () -> User): Result<User> =
         try {

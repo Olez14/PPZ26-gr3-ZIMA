@@ -41,3 +41,5 @@ object SignalKeyGenerator {
 }
 
 fun ByteArray.toBase64(): String = Base64.encodeToString(this, Base64.NO_WRAP)
+
+fun ByteArray.toFingerprint(): String = drop(1).joinToString("") { "%02X".format(it) }.chunked(4).joinToString(" ")

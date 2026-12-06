@@ -3,12 +3,15 @@ package com.ppz.projekty.data
 import android.content.Context
 import com.ppz.projekty.BuildConfig
 import com.ppz.projekty.data.local.SessionStore
+import com.ppz.projekty.data.local.SettingsStore
 import com.ppz.projekty.data.remote.ApiService
 import com.ppz.projekty.data.remote.AuthInterceptor
 import com.ppz.projekty.data.repository.ApiAuthRepository
 import com.ppz.projekty.data.repository.ApiChatRepository
 import com.ppz.projekty.data.repository.AuthRepository
 import com.ppz.projekty.data.repository.ChatRepository
+import com.ppz.projekty.data.repository.LocalSettingsRepository
+import com.ppz.projekty.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -66,7 +69,12 @@ object AppContainer {
     val chatRepository: ChatRepository by lazy {
         ApiChatRepository(
             api = apiService,
-            session = authRepository.session
+            session = authRepository.session,
+            settings = settingsRepository.settings
         )
+    }
+
+    val settingsRepository: SettingsRepository by lazy {
+        LocalSettingsRepository(SettingsStore(appContext))
     }
 }

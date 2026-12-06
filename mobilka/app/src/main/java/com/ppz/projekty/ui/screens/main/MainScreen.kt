@@ -26,6 +26,8 @@ import com.ppz.projekty.data.AppContainer
 import com.ppz.projekty.ui.components.FlameBackground
 import com.ppz.projekty.ui.screens.chatlist.ChatListScreen
 import com.ppz.projekty.ui.screens.chatlist.ChatListViewModel
+import com.ppz.projekty.ui.screens.profile.ProfileScreen
+import com.ppz.projekty.ui.screens.profile.ProfileViewModel
 import com.ppz.projekty.ui.theme.ProjektYTheme
 
 @Composable
@@ -62,12 +64,31 @@ fun MainScreen(
                             onQueryChange = chatListViewModel::onQueryChange,
                             onRetry = chatListViewModel::refresh,
                             onChatClick = onChatClick,
-                            onLogoutClick = onLogoutClick
+                            onLogoutClick = onLogoutClick,
+                            onSettingsClick = { selectedTab = MainTab.Profile },
                         )
                     }
 
                     MainTab.Groups -> PlaceholderTab("Grupy", "Tu pojawią sie czaty grupowe")
-                    MainTab.Profile -> PlaceholderTab("Profil", "Tu będą ustawienia profilu")
+                    MainTab.Profile -> {
+                        val profileViewModel: ProfileViewModel = viewModel {
+                            ProfileViewModel(
+                                authRepository = AppContainer.authRepository,
+                                chatRepository = AppContainer.chatRepository,
+                                settingsRepository = AppContainer.settingsRepository
+                            )
+                        }
+                        val profileState by profileViewModel.uiState.collectAsStateWithLifecycle()
+
+                        ProfileScreen(
+                            uiState = profileState,
+                            onPresenceChange = profileViewModel::onPresenceChange,
+                            onDisplayNameSave = profileViewModel::onDisplayNameSave,
+                            onAvatarColorChange = profileViewModel::onAvatarColorChange,
+                            onRefreshCount = profileViewModel::refreshCount,
+                            onLogoutClick = onLogoutClick
+                        )
+                    }
                 }
             }
             GlassBottomBar(

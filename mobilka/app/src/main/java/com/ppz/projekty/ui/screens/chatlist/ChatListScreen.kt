@@ -47,6 +47,7 @@ fun ChatListScreen(
     onRetry: () -> Unit,
     onChatClick: (chatId: String) -> Unit,
     onLogoutClick: () -> Unit,
+    onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -56,7 +57,7 @@ fun ChatListScreen(
         uiState.currentUser?.let { user ->
             ProfileHeader(
                 user = user,
-                onSettingsClick = { },
+                onSettingsClick = onSettingsClick,
                 onLogoutClick = onLogoutClick
             )
         }
@@ -236,6 +237,7 @@ private fun ChatListScreenPreview() {
                 onRetry = { },
                 onChatClick = { },
                 onLogoutClick = { },
+                onSettingsClick = { },
                 modifier = Modifier.padding(16.dp)
             )
         }

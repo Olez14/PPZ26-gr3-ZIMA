@@ -9,10 +9,14 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.ppz.projekty.data.crypto.DeviceKeys
 import com.ppz.projekty.data.crypto.SignalKeyGenerator
 import com.ppz.projekty.data.crypto.toBase64
+import com.ppz.projekty.data.crypto.toFingerprint
+import com.ppz.projekty.data.model.DeviceInfo
 import com.ppz.projekty.data.model.User
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.signal.libsignal.protocol.IdentityKeyPair
 import org.signal.libsignal.protocol.state.PreKeyRecord
+import android.util.Base64
 
 private val Context.sessionDataStore by preferencesDataStore(name = "session")
 
@@ -38,6 +42,19 @@ class SessionStore(private val context: Context) {
     val token: Flow<String?> = context.sessionDataStore.data.map { it[tokenKey] }
 
     val nextPreKeyId: Flow<Int> = context.sessionDataStore.data.map { it[nextPreKeyIdKey] ?: (SignalKeyGenerator.ONE_TIME_BATCH + 1) }
+
+    val deviceInfo: Flow<DeviceInfo?> = context.sessionDataStore.data.map { prefs ->
+        val deviceId = prefs[deviceIdKey]
+        val registrationId = prefs[registrationIdKey]
+        val identity = prefs[identityKeyPairKey]
+        if (deviceId == null || registrationId == null || identity == null) null
+        else DeviceInfo(
+            deviceId = deviceId,
+            registrationId = registrationId,
+            fingerprint = IdentityKeyPair(Base64.decode(identity, Base64.NO_WRAP))
+                .publicKey.serialize().toFingerprint()
+        )
+    }
 
     suspend fun addOneTimePreKeys(records: List<PreKeyRecord>) {
         context.sessionDataStore.edit { prefs ->

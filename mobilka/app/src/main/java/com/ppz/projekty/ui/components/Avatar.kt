@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -34,14 +35,16 @@ fun Avatar(
     initials: String,
     isOnline: Boolean,
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp
+    size: Dp = 40.dp,
+    statusColor: Color? = null,
+    gradient: Brush = avatarGradient()
 ){
     Box(modifier = modifier.size(size)){
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(12.dp))
-                .background(avatarGradient()),
+                .background(gradient),
             contentAlignment = Alignment.Center
         ){
             Text(
@@ -53,12 +56,28 @@ fun Avatar(
         }
 
         StatusDot(
-            isOnline = isOnline,
+            color = statusColor ?: if (isOnline) Emerald400 else Zinc400,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .offset(x = 3.dp, y = 3.dp)
         )
     }
+}
+
+@Composable
+private fun StatusDot(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(12.dp)
+            .shadow(4.dp, CircleShape, spotColor = if (color == Zinc400) Color.Transparent else color)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.background)
+            .padding(2.dp)
+            .background(color, CircleShape)
+    )
 }
 
 @Composable

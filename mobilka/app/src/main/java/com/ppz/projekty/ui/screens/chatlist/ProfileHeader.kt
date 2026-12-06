@@ -24,6 +24,8 @@ import com.ppz.projekty.R
 import com.ppz.projekty.data.model.User
 import com.ppz.projekty.ui.components.Avatar
 import com.ppz.projekty.ui.components.GlassCard
+import com.ppz.projekty.ui.theme.avatarGradient
+import com.ppz.projekty.ui.theme.dotColor
 
 @Composable
 fun ProfileHeader(
@@ -41,7 +43,13 @@ fun ProfileHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Avatar(initials = user.initials, isOnline = user.isOnline, size = 48.dp)
+            Avatar(
+                initials = user.initials,
+                isOnline = user.isOnline,
+                size = 48.dp,
+                statusColor = user.presence.dotColor,
+                gradient = avatarGradient(user.avatarColor)
+            )
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -56,9 +64,7 @@ fun ProfileHeader(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (user.isOnline) {
-                        StatusPill(text = "Online")
-                    }
+                    StatusPill(text = user.presence.label)
                 }
                 Text(
                     text = "@${user.username}",

@@ -1,8 +1,10 @@
 package com.ppz.projekty.data.repository
 
+import com.ppz.projekty.data.model.AppSettings
 import com.ppz.projekty.data.model.Contact
 import com.ppz.projekty.data.model.Message
 import com.ppz.projekty.data.model.User
+import com.ppz.projekty.data.model.withSettings
 import com.ppz.projekty.data.remote.ApiService
 import com.ppz.projekty.data.remote.dto.UserDto
 import kotlinx.coroutines.flow.Flow
@@ -19,13 +21,14 @@ import java.util.UUID
 
 class ApiChatRepository(
     private val api: ApiService,
-    private val session: Flow<User?>
+    private val session: Flow<User?>,
+    private val settings: Flow<AppSettings>
 ) : ChatRepository {
 
     private val users = MutableStateFlow<List<UserDto>>(emptyList())
     private val messages = MutableStateFlow<List<Message>>(emptyList())
 
-    override fun observeCurrentUser(): Flow<User?> = session
+    override fun observeCurrentUser(): Flow<User?> = combine(session, settings) { user, settings -> user?.withSettings(settings) }
 
     override fun observeContacts(): Flow<List<Contact>> =
         combine(users, session) { users, me ->

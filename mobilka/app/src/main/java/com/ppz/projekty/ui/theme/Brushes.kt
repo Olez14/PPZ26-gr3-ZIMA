@@ -27,6 +27,17 @@ fun glassBorder() = Brush.verticalGradient(
     )
 )
 
-fun avatarGradient() = Brush.linearGradient(
-    listOf(Orange400, Orange500, Red700)
+private val avatarPalettes = listOf(
+    listOf(Orange400, Orange500, Red700),
+    listOf(Color(0xFFF87171), Color(0xFFDC2626)),
+    listOf(Color(0xFFFBBF24), Color(0xFFD97706)),
+    listOf(Color(0xFFFB7185), Color(0xFFE11D48)),
+    listOf(Orange600, Color(0xFF9A3412)),
+    listOf(Color(0xFFF472B6), Orange500)
+)
+
+val avatarColorCount: Int = avatarPalettes.size
+
+fun avatarGradient(index: Int = 0) = Brush.linearGradient(
+    avatarPalettes.getOrElse(index) { avatarPalettes[0] }
 )

@@ -1,6 +1,8 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { KeysRepository } from './keys.repository';
+import { UsersRepository } from '../users/users.repository';
+import { DevicesRepository } from '../devices/devices.repository';
 
 const MAX_BATCH = 100;   //maksymalnie kluczy w jednym żądaniu
 const MAX_STORED = 200;  //maksymalnie kluczy na JEDNO urządzenie
@@ -14,6 +16,21 @@ interface SignedPreKey {
 interface OneTimePreKey {
   keyId: number;
   publicKey: Buffer;
+}
+
+export interface UserDevice {
+  deviceId: number;
+  registrationId: number;
+  identityKey: string;
+  signedPreKey: {
+    keyId: number;
+    publicKey: string;
+    signature: string;
+  };
+  oneTimePreKey: {
+    keyId: number;
+    publicKey: string;
+  } | null;
 }
 
 function toPublicKey(value: unknown): Buffer {
@@ -51,6 +68,8 @@ export class KeysService {
   constructor(
     private readonly db: DatabaseService,
     private readonly keys: KeysRepository,
+    private readonly users: UsersRepository,
+    private readonly devices: DevicesRepository,
   ) {}
 
   async upload(devicePk: string, body: any): Promise<void> {
@@ -154,5 +173,58 @@ export class KeysService {
   async countOneTime(devicePk: string): Promise<{ count: number }> {
     const count = await this.keys.countOneTime(devicePk);
     return { count };
+  }
+
+  async getKeysByUsername(body: any) {
+    // 1. Sprawdź, o kogo pytamy
+    if (typeof body !== 'object' || body === null || typeof body.username !== 'string') {
+      throw new BadRequestException('Brak username');
+    }
+    const username = body.username.trim().toLowerCase();
+
+    const user = await this.users.findByUsername(username);
+    if (user === null) {
+      throw new NotFoundException('Nie ma takiego użytkownika');
+    }
+
+    const devices = await this.devices.listByUser(String(user.uid));
+
+    //Wszystkie klucze ze wszystkich urzadzen
+    const result = await this.db.withTransaction(async (conn) => {
+      const list: UserDevice[] = [];
+
+      for (const device of devices) {
+        const signed = await this.keys.findActiveSigned(device.id, conn);
+        if (signed === null) {
+          continue; // urządzenie nie wgrało jeszcze kluczy, nie da się z nim zacząć rozmowy
+        }
+
+        const oneTime = await this.keys.takeOneTime(conn, device.id);
+
+        list.push({
+          deviceId: device.device_id,
+          registrationId: device.registration_id,
+          identityKey: device.identity_key_public.toString('base64'),
+          signedPreKey: {
+            keyId: signed.key_id,
+            publicKey: signed.public_key.toString('base64'),
+            signature: signed.signature.toString('base64'),
+          },
+          // null, jeśli pula jednorazowych się wyczerpała (protokół to dopuszcza)
+          oneTimePreKey:
+            oneTime === null
+              ? null
+              : { keyId: oneTime.key_id, publicKey: oneTime.public_key.toString('base64') },
+        });
+      }
+
+      return list;
+    });
+
+    if (result.length === 0) {
+      throw new NotFoundException('Użytkownik nie ma gotowych urządzeń');
+    }
+
+    return { username: user.username, devices: result };
   }
 }

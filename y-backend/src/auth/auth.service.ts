@@ -1,22 +1,12 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
-import { randomBytes, createHash } from 'node:crypto';
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { randomBytes, createHash } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { UsersRepository } from '../users/users.repository';
 import { DevicesRepository } from '../devices/devices.repository';
 import { AuthTokensRepository } from './auth.repository';
 import { DatabaseService, Db } from '../database/database.service';
-import { DevicesRepository } from '../devices/devices.repository';
-import { AuthTokensRepository } from './auth.repository';
-import { DatabaseService, Db } from '../database/database.service';
 
 const USERNAME_RE = /^[a-z0-9_]{3,16}$/;
-const MAX_DEVICES = 10;
 const MAX_DEVICES = 10;
 
 @Injectable()

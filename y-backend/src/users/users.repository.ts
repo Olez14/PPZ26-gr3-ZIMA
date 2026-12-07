@@ -36,7 +36,7 @@ export class UsersRepository {
 
   async findByUsername(username: string): Promise<UserRow | null> {
     const [rows] = await this.db.pool.execute<UserRow[]>(
-      `SELECT uid, username, auth_hash, identity_key_public
+      `SELECT uid, username, auth_hash
       FROM users WHERE username = ?`,
       [username],
     );
@@ -45,7 +45,7 @@ export class UsersRepository {
 
   async findAll(): Promise<PublicUserRow[]> {
     const [rows] = await this.db.pool.execute<PublicUserRow[]>(
-      `SELECT uid, username, identity_key_public
+      `SELECT uid, username
       FROM users ORDER BY uid ASC`,
     );
     return rows;

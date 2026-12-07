@@ -25,5 +25,9 @@ import { MessagesModule } from './messages/messages.module';
     AppService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
+  providers: [
+    AppService,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}

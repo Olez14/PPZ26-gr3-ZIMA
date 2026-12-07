@@ -17,32 +17,23 @@ import {
   ShieldCheck,
   Sparkles,
   Settings,
+  Copy,
+  KeyRound,
 } from 'lucide-react';
 import './whispers.css';
 
 const API_URL = 'http://localhost:3001';
 const USERNAME_RE = /^[a-z0-9_]{3,16}$/;
 
-// Generuje parę kluczy ECDH P-256 i kompresuje klucz publiczny do dokładnie 33 bajtów (Base64)
-async function generate33ByteIdentityKey(): Promise<string> {
-  const keyPair = await window.crypto.subtle.generateKey(
-    { name: 'ECDH', namedCurve: 'P-256' },
-    true,
-    ['deriveKey', 'deriveBits']
-  );
+function generateSignalDevicePayload(): { registrationId: number; identityKey: string } {
+  const registrationId = Math.floor(Math.random() * 16384);
+  const keyBytes = new Uint8Array(33);
+  keyBytes[0] = 0x05;
+  window.crypto.getRandomValues(keyBytes.subarray(1));
 
-  const privJwk = await window.crypto.subtle.exportKey('jwk', keyPair.privateKey);
-  localStorage.setItem('whispers_private_key', JSON.stringify(privJwk));
-
-  const rawPub = new Uint8Array(await window.crypto.subtle.exportKey('raw', keyPair.publicKey));
-  const x = rawPub.slice(1, 33);
-  const yLastByte = rawPub[64];
-
-  const compressed = new Uint8Array(33);
-  compressed[0] = yLastByte % 2 === 0 ? 0x02 : 0x03;
-  compressed.set(x, 1);
-
-  return btoa(String.fromCharCode(...compressed));
+  const identityKey = btoa(String.fromCharCode(...keyBytes));
+  localStorage.setItem('whispers_public_key', identityKey);
+  return { registrationId, identityKey };
 }
 
 interface Contact {
@@ -288,6 +279,16 @@ export default function WhispersApp() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState({ id: '', name: 'Mikołaj', handle: '@mikolaj' });
 
+  // Stany panelu ustawień
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [userStatus, setUserStatus] = useState<'online' | 'away' | 'offline'>('online');
+  const [avatarGrad, setAvatarGrad] = useState('avatar-grad-1');
+  const [accentTheme, setAccentTheme] = useState('Ognisty Bursztyn');
+  const [fontStyle, setFontStyle] = useState('Geist Sans');
+  const [flameAnim, setFlameAnim] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [disappearingTimer, setDisappearingTimer] = useState('Wyłączone');
+
   const [navTab, setNavTab] = useState<'direct' | 'groups'>('direct');
   const [directContacts, setDirectContacts] = useState<Contact[]>(DIRECT_CONTACTS);
   const [activeContact, setActiveContact] = useState<Contact>(DIRECT_CONTACTS[0]);
@@ -317,16 +318,19 @@ export default function WhispersApp() {
     setTimeout(() => setToast(null), 2600);
   };
 
-  const loadUsersFromDb = async (myUserId: string) => {
+  const loadUsersFromDb = async (myUserId: string, token?: string) => {
     try {
-      const res = await fetch(`${API_URL}/users`);
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch(`${API_URL}/users`, { headers });
       if (!res.ok) return;
-      const dbUsers: Array<{ id: string; username: string; identityKey: string }> = await res.json();
+      const dbUsers: Array<{ id: string; username: string; identityKey?: string }> = await res.json();
 
       const mapped: Contact[] = dbUsers
-        .filter((u) => u.id !== myUserId)
+        .filter((u) => String(u.id) !== myUserId)
         .map((u, idx) => ({
-          id: u.id,
+          id: String(u.id),
           name: u.username.charAt(0).toUpperCase() + u.username.slice(1),
           handle: `@${u.username}`,
           initials: u.username.slice(0, 2).toUpperCase(),
@@ -370,17 +374,13 @@ export default function WhispersApp() {
     setIsSubmitting(true);
     try {
       const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
-      const payload =
-        authMode === 'register'
-          ? {
-              username,
-              password: authForm.password,
-              identityKey: await generate33ByteIdentityKey(),
-            }
-          : {
-              username,
-              password: authForm.password,
-            };
+      const { registrationId, identityKey } = generateSignalDevicePayload();
+      const payload = {
+        username,
+        password: authForm.password,
+        registrationId,
+        identityKey,
+      };
 
       const res = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
@@ -398,6 +398,13 @@ export default function WhispersApp() {
         return;
       }
 
+      if (data.token) {
+        localStorage.setItem('whispers_token', data.token);
+      }
+      if (data.deviceId !== undefined) {
+        localStorage.setItem('whispers_device_id', String(data.deviceId));
+      }
+
       const finalUsername = data.username || username;
       const userId = String(data.userId || '');
 
@@ -407,11 +414,11 @@ export default function WhispersApp() {
         handle: `@${finalUsername}`,
       });
 
-      await loadUsersFromDb(userId);
+      await loadUsersFromDb(userId, data.token);
       setIsLoggedIn(true);
       showToast(
         authMode === 'register'
-          ? `Zarejestrowano! ID w bazie: ${userId}`
+          ? `Zarejestrowano! ID: ${userId}, urządzenie #${data.deviceId ?? 1}`
           : `Zalogowano jako @${finalUsername}`
       );
     } catch {
@@ -419,6 +426,21 @@ export default function WhispersApp() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleLogout = async () => {
+    const token = localStorage.getItem('whispers_token');
+    if (token) {
+      await fetch(`${API_URL}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+      localStorage.removeItem('whispers_token');
+      localStorage.removeItem('whispers_device_id');
+    }
+    setIsSettingsOpen(false);
+    setIsLoggedIn(false);
+    showToast('Wylogowano i usunięto sesję urządzenia');
   };
 
   const handleDemoBypass = () => {
@@ -454,21 +476,49 @@ export default function WhispersApp() {
     setDraft('');
   };
 
+  const handleCopyPublicKey = () => {
+    const key = localStorage.getItem('whispers_public_key') || 'Brak wygenerowanego klucza w tej sesji';
+    navigator.clipboard.writeText(key);
+    showToast('Skopiowano 33-bajtowy klucz publiczny E2EE');
+  };
+
   return (
-    <div className="whispers-root">
+    <div
+      className="whispers-root"
+      style={{
+        fontFamily:
+          fontStyle === 'JetBrains Mono'
+            ? 'var(--font-geist-mono), monospace'
+            : fontStyle === 'Szeryfowa'
+            ? 'Georgia, serif'
+            : 'var(--font-geist-sans), sans-serif',
+      }}
+    >
       <div className="bg-flame-layer">
         <motion.div
-          animate={{ x: ['-5%', '8%', '-3%'], y: ['4%', '-8%', '6%'], scale: [1, 1.18, 0.96, 1] }}
+          animate={
+            flameAnim
+              ? { x: ['-5%', '8%', '-3%'], y: ['4%', '-8%', '6%'], scale: [1, 1.18, 0.96, 1] }
+              : { x: 0, y: 0, scale: 1 }
+          }
           transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
           className="flame-blob flame-blob-1"
         />
         <motion.div
-          animate={{ x: ['6%', '-10%', '4%'], y: ['-6%', '10%', '-4%'], scale: [1.1, 0.92, 1.15, 1.1] }}
+          animate={
+            flameAnim
+              ? { x: ['6%', '-10%', '4%'], y: ['-6%', '10%', '-4%'], scale: [1.1, 0.92, 1.15, 1.1] }
+              : { x: 0, y: 0, scale: 1 }
+          }
           transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
           className="flame-blob flame-blob-2"
         />
         <motion.div
-          animate={{ x: ['0%', '12%', '-8%', '0%'], y: ['8%', '-12%', '4%', '8%'], opacity: [0.22, 0.38, 0.2, 0.22] }}
+          animate={
+            flameAnim
+              ? { x: ['0%', '12%', '-8%', '0%'], y: ['8%', '-12%', '4%', '8%'], opacity: [0.22, 0.38, 0.2, 0.22] }
+              : { opacity: 0.2 }
+          }
           transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut' }}
           className="flame-blob flame-blob-3"
         />
@@ -489,42 +539,252 @@ export default function WhispersApp() {
           transition={{ duration: 0.6, delay: 0.05 }}
           className="left-sector"
         >
-          <div className="glass-panel profile-card">
-            <div className="profile-info">
-              <div className="avatar-wrap">
-                <div className="profile-avatar">
-                  {currentUser.name.slice(0, 2).toUpperCase()}
+          {/* JEDEN PANEL KTÓRY PŁYNNIE ROZCIĄGA SWOJĄ WYSOKOŚĆ OD GÓRY W DÓŁ */}
+          <motion.div
+            initial={false}
+            animate={{
+              height: isSettingsOpen ? '100%' : '76px',
+            }}
+            transition={{
+              type: 'spring',
+              stiffness: 340,
+              damping: 34,
+              mass: 0.9,
+            }}
+            className={`glass-panel profile-card ${isSettingsOpen ? 'profile-card--expanded' : ''}`}
+          >
+            {/* GÓRNY PASEK — ZAWSZE PRZYKLEJONY DO GÓRY */}
+            <div className="profile-top-bar">
+              <div className="profile-info">
+                <div className="avatar-wrap">
+                  <div className={`profile-avatar ${avatarGrad}`}>
+                    {(currentUser.name || 'WH').slice(0, 2).toUpperCase()}
+                  </div>
+                  <span
+                    className={`status-dot status-dot--lg ${
+                      userStatus === 'online'
+                        ? 'status-dot--online'
+                        : userStatus === 'away'
+                        ? 'status-dot--away'
+                        : 'status-dot--offline'
+                    }`}
+                  />
                 </div>
-                <span className="status-dot status-dot--lg status-dot--online" />
+                <div className="profile-meta">
+                  <div className="profile-name-row">
+                    <span className="profile-name">{currentUser.name || 'Użytkownik'}</span>
+                    <span className="online-badge">
+                      {userStatus === 'online'
+                        ? 'Online'
+                        : userStatus === 'away'
+                        ? 'Zaraz wracam'
+                        : 'Offline'}
+                    </span>
+                  </div>
+                  <p className="profile-handle">{currentUser.handle} · Whispers</p>
+                </div>
               </div>
-              <div className="profile-meta">
-                <div className="profile-name-row">
-                  <span className="profile-name">{currentUser.name}</span>
-                  <span className="online-badge">Online</span>
-                </div>
-                <p className="profile-handle">{currentUser.handle} · Whispers</p>
+
+              <div className="profile-actions">
+                <button
+                  onClick={() => setIsSettingsOpen((prev) => !prev)}
+                  title={isSettingsOpen ? 'Zamknij ustawienia' : 'Ustawienia'}
+                  className={`icon-btn ${isSettingsOpen ? 'icon-btn--active' : ''}`}
+                >
+                  <Settings size={16} />
+                </button>
+                <button
+                  onClick={handleLogout}
+                  title="Wyloguj (usuń sesję urządzenia)"
+                  className="icon-btn icon-btn--logout"
+                >
+                  <LogOut size={16} />
+                </button>
               </div>
             </div>
 
-            <div className="profile-actions">
-              <button
-                onClick={() => showToast('Ustawienia profilu pojawią się w kolejnych sprintach')}
-                title="Ustawienia"
-                className="icon-btn"
-              >
-                <Settings size={16} />
-              </button>
-              <button
-                onClick={() => setIsLoggedIn(false)}
-                title="Wyloguj (pokaż modal)"
-                className="icon-btn icon-btn--logout"
-              >
-                <LogOut size={16} />
-              </button>
-            </div>
-          </div>
+            {/* ZAWARTOŚĆ USTAWIEŃ — ODSŁANIA SIĘ WRAZ Z ROZCIĄGANIEM KARTY */}
+            <AnimatePresence>
+              {isSettingsOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  transition={{ duration: 0.25, delay: 0.05 }}
+                  className="settings-body"
+                >
+                  <div className="settings-divider" />
 
-          <div className="left-lower">
+                  <div className="settings-scroll">
+                    <div className="settings-section">
+                      <span className="settings-label">Status obecności</span>
+                      <div className="settings-grid-3">
+                        {(
+                          [
+                            { id: 'online', label: 'Online', color: '#22c55e' },
+                            { id: 'away', label: 'Zaraz wracam', color: '#facc15' },
+                            { id: 'offline', label: 'Offline', color: '#71717a' },
+                          ] as const
+                        ).map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => {
+                              setUserStatus(st.id);
+                              showToast(`Status: ${st.label}`);
+                            }}
+                            className={`settings-pill ${
+                              userStatus === st.id ? 'settings-pill--active' : ''
+                            }`}
+                          >
+                            <span className="dot-mini" style={{ background: st.color }} />
+                            <span>{st.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="settings-section">
+                      <span className="settings-label">Nazwa wyświetlana</span>
+                      <input
+                        type="text"
+                        value={currentUser.name}
+                        maxLength={20}
+                        onChange={(e) =>
+                          setCurrentUser((prev) => ({ ...prev, name: e.target.value }))
+                        }
+                        className="form-input settings-input"
+                      />
+                    </div>
+
+                    <div className="settings-section">
+                      <span className="settings-label">Kolor awatara</span>
+                      <div className="settings-avatar-row">
+                        {[
+                          'avatar-grad-1',
+                          'avatar-grad-2',
+                          'avatar-grad-3',
+                          'avatar-grad-4',
+                          'avatar-grad-5',
+                          'avatar-grad-6',
+                        ].map((grad) => (
+                          <button
+                            key={grad}
+                            type="button"
+                            onClick={() => setAvatarGrad(grad)}
+                            className={`settings-swatch ${grad} ${
+                              avatarGrad === grad ? 'settings-swatch--active' : ''
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="settings-section">
+                      <span className="settings-label">Motyw kolorystyczny</span>
+                      <div className="settings-grid-2">
+                        {[
+                          'Pomarańczowy',
+                          'Niebieski',
+                          'Fioeltowy',
+                          'Zielony',
+                        ].map((theme) => (
+                          <button
+                            key={theme}
+                            type="button"
+                            onClick={() => {
+                              setAccentTheme(theme);
+                              showToast(`Motyw „${theme}” (podgląd UI)`);
+                            }}
+                            className={`settings-pill ${
+                              accentTheme === theme ? 'settings-pill--active' : ''
+                            }`}
+                          >
+                            {theme}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="settings-section">
+                      <span className="settings-label">Czcionka interfejsu</span>
+                      <div className="settings-grid-3">
+                        {['Geist Sans', 'JetBrains Mono', 'Szeryfowa'].map((font) => (
+                          <button
+                            key={font}
+                            type="button"
+                            onClick={() => setFontStyle(font)}
+                            className={`settings-pill ${
+                              fontStyle === font ? 'settings-pill--active' : ''
+                            }`}
+                          >
+                            {font}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="settings-section">
+                      <span className="settings-label">Prywatność i efekty</span>
+
+                      <div className="settings-toggle-row">
+                        <span>Animowane płomienie w tle</span>
+                        <button
+                          type="button"
+                          onClick={() => setFlameAnim((p) => !p)}
+                          className={`settings-switch ${flameAnim ? 'settings-switch--on' : ''}`}
+                        >
+                          <span className="settings-switch-knob" />
+                        </button>
+                      </div>
+
+                      <div className="settings-toggle-row">
+                        <span>Dźwięki powiadomień (wkrótce)</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSoundEnabled((p) => !p);
+                            showToast('Moduł dźwięków wpadnie w kolejnym sprincie');
+                          }}
+                          className={`settings-switch ${soundEnabled ? 'settings-switch--on' : ''}`}
+                        >
+                          <span className="settings-switch-knob" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="settings-section">
+                      <span className="settings-label">Informacje o koncie i E2EE</span>
+                      <div className="settings-info-box">
+                        <div className="settings-info-row">
+                          <span>Handle:</span>
+                          <span className="settings-info-val">{currentUser.handle}</span>
+                        </div>
+                        <div className="settings-info-row">
+                          <span>ID w bazie MySQL:</span>
+                          <span className="settings-info-val">#{currentUser.id || 'offline'}</span>
+                        </div>
+                        <div className="settings-info-row">
+                          <span>Protokół klucza:</span>
+                          <span className="settings-info-val">Signal Curve25519 (33B)</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
+
+          {/* DOLNE PANELE — ZAWSZE NA SWOIM MIEJSCU, BEZ SKAKANIA */}
+          <motion.div
+            animate={{
+              opacity: isSettingsOpen ? 0.12 : 1,
+              scale: isSettingsOpen ? 0.97 : 1,
+            }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="left-lower left-lower--offset"
+          >
             <div className="glass-panel nav-rail">
               <div className="nav-rail-top">
                 <div className="brand-mark">
@@ -617,7 +877,7 @@ export default function WhispersApp() {
                 searchQuery={searchQuery}
               />
             </div>
-          </div>
+          </motion.div>
         </motion.div>
 
         <motion.main

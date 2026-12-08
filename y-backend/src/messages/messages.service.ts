@@ -16,6 +16,16 @@ export interface IncomingMessage {
   content: Buffer;
 }
 
+export interface ReceivedMessage {
+  id: string;
+  guid: string;
+  type: number;
+  content: string;
+  createdAt: Date;
+  senderUsername: string | null;
+  senderDeviceId: number | null;
+}
+
 @Injectable()
 export class MessagesService {
   constructor(
@@ -156,5 +166,48 @@ export class MessagesService {
     }
 
     return result;
+  }
+
+  //Zwraca zaległe wiadomości urządzenia
+async fetch(devicePk: string) {
+  const rows = await this.messages.listForDevice(devicePk);
+
+  const result: ReceivedMessage[] = [];
+  for (const row of rows) {
+    result.push({
+      id: String(row.id),
+      guid: row.message_guid.toString('base64'),
+      type: row.message_type,
+      content: row.ciphertext.toString('base64'),
+      createdAt: row.created_at,
+      senderUsername: row.sender_username,
+      senderDeviceId: row.sender_device_id,
+    });
+  }
+  return result;
+}
+
+//Potwierdzenie odbioru przez urzadzenie = usuwa wiadomość z kolejki
+async ack(devicePk: string, body: any): Promise<void> {
+  if (typeof body !== 'object' || body === null || !Array.isArray(body.ids)) {
+    throw new BadRequestException('ids musi być listą');
+  }
+  if (body.ids.length === 0 || body.ids.length > 100) {
+    throw new BadRequestException('Podaj od 1 do 100 identyfikatorów');
+  }
+
+  //Sprawdzenie id
+  for (const id of body.ids) {
+    if (typeof id !== 'string' || !/^[0-9]{1,20}$/.test(id)) {
+      throw new BadRequestException('Nieprawidłowy identyfikator');
+    }
+  }
+
+    //Wszystkie wiadomosci musza byc na raz usuniete po przeczytaniu, albo żadna.
+  await this.db.withTransaction(async (conn) => {
+    for (const id of body.ids) {
+      await this.messages.deleteOne(devicePk, id, conn);
+    }
+  });
   }
 }

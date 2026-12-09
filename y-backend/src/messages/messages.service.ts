@@ -3,7 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { UsersRepository } from '../users/users.repository';
 import { DevicesRepository, DeviceRow } from '../devices/devices.repository';
-import { MessagesRepository } from './messages.repository';
+import { MessagesRepository, QueuedMessageRow } from './messages.repository';
+import { ConnectionsService } from './connections.service';
 
 const MAX_CIPHERTEXT = 256 * 1024; //256 KB na jedną wiadomość
 const MAX_DEVICES = 10;         //TO DO: Chyba trzeba to ustawic w .env
@@ -33,6 +34,7 @@ export class MessagesService {
     private readonly messages: MessagesRepository,
     private readonly users: UsersRepository,
     private readonly devices: DevicesRepository,
+    private readonly connections: ConnectionsService,
   ) {}
 
   async send(senderDevicePk: string, body: any): Promise<void> {
@@ -209,5 +211,17 @@ async ack(devicePk: string, body: any): Promise<void> {
       await this.messages.deleteOne(devicePk, id, conn);
     }
   });
+  }
+
+  private toReceived(row: QueuedMessageRow): ReceivedMessage {
+    return {
+      id: String(row.id),
+      guid: row.message_guid.toString('base64'),
+      type: row.message_type,
+      content: row.ciphertext.toString('base64'),
+      createdAt: row.created_at,
+      senderUsername: row.sender_username,
+      senderDeviceId: row.sender_device_id,
+    };
   }
 }

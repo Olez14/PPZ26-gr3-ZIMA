@@ -5,10 +5,12 @@ import { DevicesModule } from '../devices/devices.module';
 import { MessagesController } from './messages.controller';
 import { MessagesService } from './messages.service';
 import { MessagesRepository } from './messages.repository';
+import { ConnectionsService } from './connections.service';
+import { MessagesGateway } from './messages.gateway';
 
 @Module({
   imports: [AuthModule, UsersModule, DevicesModule],
   controllers: [MessagesController],
-  providers: [MessagesService, MessagesRepository],
+  providers: [MessagesService, MessagesRepository, ConnectionsService, MessagesGateway],
 })
 export class MessagesModule {}

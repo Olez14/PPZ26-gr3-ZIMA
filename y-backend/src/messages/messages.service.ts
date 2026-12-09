@@ -106,9 +106,11 @@ export class MessagesService {
 
     //Wszystkie wiadomości w jednej transakcji
     const guid = randomBytes(16);   //real guid?
+    const saved: { devicePk: string; id: string }[] = [];
+
     await this.db.withTransaction(async (conn) => {
       for (const target of targets) {
-        await this.messages.insert(
+        const id = await this.messages.insert(
           {
             recipientDevicePk: target.devicePk,
             senderDevicePk,
@@ -118,8 +120,12 @@ export class MessagesService {
           },
           conn,
         );
+        saved.push({ devicePk: target.devicePk, id });
       }
     });
+
+    //Ważne: wysylanie wiadomosci dla online tylko gdy cała transakcja przejdzie.
+    await this.pushToOnline(saved);
   }
 
   private readMessages(body: any): IncomingMessage[] {
@@ -215,5 +221,20 @@ async ack(devicePk: string, body: any): Promise<void> {
       senderUsername: row.sender_username,
       senderDeviceId: row.sender_device_id,
     };
+  }
+
+  private async pushToOnline(saved: { devicePk: string; id: string }[]): Promise<void> {
+    for (const item of saved) {
+      if (this.connections.isOnline(item.devicePk)) {
+        try {
+          const row = await this.messages.findForDevice(item.devicePk, item.id);
+          if (row !== null) {
+            this.connections.push(item.devicePk, 'message', this.toReceived(row));
+          }
+        } catch (err) {
+          //TO DO: Logowanie gdzie błędu wysyłania
+        }
+      }
+    }
   }
 }

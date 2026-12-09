@@ -171,20 +171,12 @@ export class MessagesService {
   }
 
   //Zwraca zaległe wiadomości urządzenia
-async fetch(devicePk: string) {
+async fetch(devicePk: string): Promise<ReceivedMessage[]> {
   const rows = await this.messages.listForDevice(devicePk);
 
   const result: ReceivedMessage[] = [];
   for (const row of rows) {
-    result.push({
-      id: String(row.id),
-      guid: row.message_guid.toString('base64'),
-      type: row.message_type,
-      content: row.ciphertext.toString('base64'),
-      createdAt: row.created_at,
-      senderUsername: row.sender_username,
-      senderDeviceId: row.sender_device_id,
-    });
+    result.push(this.toReceived(row));
   }
   return result;
 }

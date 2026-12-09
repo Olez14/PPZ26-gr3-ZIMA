@@ -176,7 +176,6 @@ export class KeysService {
   }
 
   async getKeysByUsername(body: any) {
-    // 1. Sprawdź, o kogo pytamy
     if (typeof body !== 'object' || body === null || typeof body.username !== 'string') {
       throw new BadRequestException('Brak username');
     }
@@ -196,7 +195,7 @@ export class KeysService {
       for (const device of devices) {
         const signed = await this.keys.findActiveSigned(device.id, conn);
         if (signed === null) {
-          continue; // urządzenie nie wgrało jeszcze kluczy, nie da się z nim zacząć rozmowy
+          continue; //Urządzenie nie wgrało kluczy
         }
 
         const oneTime = await this.keys.takeOneTime(conn, device.id);
@@ -210,7 +209,7 @@ export class KeysService {
             publicKey: signed.public_key.toString('base64'),
             signature: signed.signature.toString('base64'),
           },
-          // null, jeśli pula jednorazowych się wyczerpała (protokół to dopuszcza)
+          //null gdy wyczerpia sie jednorazowe klucze
           oneTimePreKey:
             oneTime === null
               ? null

@@ -48,8 +48,6 @@ export class DevicesRepository {
     await db.execute(`DELETE FROM devices WHERE id = ?`, [devicePk]);
   }
 
-
-
   async listByUser(userId: string, db: Db = this.db.pool): Promise<DeviceRow[]> {
     const [rows] = await db.execute<DeviceRow[]>(
       `SELECT id, device_id, registration_id, identity_key_public FROM devices WHERE user_id = ? ORDER BY device_id`,

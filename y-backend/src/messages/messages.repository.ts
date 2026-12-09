@@ -25,13 +25,14 @@ export class MessagesRepository {
       content: Buffer;
     },
     db: Db = this.db.pool,
-  ): Promise<void> {
-    await db.execute<ResultSetHeader>(
+  ): Promise<string> {
+    const [result] = await db.execute<ResultSetHeader>(
         `INSERT INTO messages
         (recipient_device_pk, sender_device_pk, message_guid, message_type, flags, ciphertext, created_at)
         VALUES (?, ?, ?, ?, 0, ?, UTC_TIMESTAMP())`,
       [message.recipientDevicePk, message.senderDevicePk, message.guid, message.type, message.content],
     );
+    return String(result.insertId)
   }
 
   //Zaległe wiadomości dla jednego urządzenia (w kolejnosci od najstarszej) // maksymalnie 100

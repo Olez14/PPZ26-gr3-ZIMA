@@ -15,7 +15,6 @@ interface GroupRepository {
     suspend fun createGroup(name: String, memberIds: Set<String>): Result<Group>
 }
 
-// Tymczasowo w pamięci - do podmiany na ApiGroupRepository, gdy backend doda grupy
 class LocalGroupRepository(
     private val session: Flow<User?>
 ) : GroupRepository {

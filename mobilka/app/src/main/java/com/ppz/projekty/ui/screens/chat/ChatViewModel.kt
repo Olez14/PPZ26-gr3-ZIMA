@@ -43,6 +43,11 @@ class ChatViewModel(
         initialValue = ChatUiState()
     )
 
+    init {
+        viewModelScope.launch {
+            repository.observeMessages(chatId).collect { repository.markChatRead(chatId) }
+        }
+    }
     fun sendMessage(text: String) {
         if (text.isBlank()) return
         viewModelScope.launch {

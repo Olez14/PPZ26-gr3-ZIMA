@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -52,12 +53,27 @@ class ApiChatRepository(
 
     override fun observeCurrentUser(): Flow<User?> = combine(session, settings) { user, settings -> user?.withSettings(settings) }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val myMessages: Flow<List<MessageEntity>> =
+        session.flatMapLatest { me ->
+            if (me == null) flowOf(emptyList())
+            else messageDao.observeAll(me.id)
+        }
+
     override fun observeContacts(): Flow<List<Contact>> =
-        combine(users, session) { users, me ->
+        combine(users, session, myMessages) { users, me, messages ->
+            val byChat = messages.groupBy { it.chatId }
             users
                 .filter { it.id != me?.id }
-                .map { it.toContact() }
+                .map { user -> user to byChat[user.id].orEmpty() }
+                .sortedByDescending { (_, chat) -> chat.lastOrNull()?.sentAt ?: 0L }
+                .map { (user, chat) -> user.toContact(chat) }
         }
+
+    override suspend fun markChatRead(chatId: String) {
+        val me = session.first() ?: return
+        messageDao.markChatRead(me.id, chatId)
+    }
 
     override suspend fun refreshContacts(): Result<Unit> =
         try {
@@ -163,7 +179,8 @@ class ApiChatRepository(
                     chatId = sender.id,
                     senderId = sender.id,
                     text = text,
-                    sentAt = dto.createdAt.toEpochMillis()
+                    sentAt = dto.createdAt.toEpochMillis(),
+                    isRead = false
                 )
             )
         }
@@ -179,14 +196,27 @@ class ApiChatRepository(
         chatId = chatId,
         senderId = senderId,
         text = text,
-        time = Instant.ofEpochMilli(sentAt).atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("HH:mm"))
+        time = sentAt.toTimeLabel()
     )
-    private fun UserDto.toContact() = Contact(
-        id = id,
-        name = username.capitalized(),
-        lastMessage = "Brak wiadomości",
-        time = "",
-        isOnline = false
-    )
+    private fun Long.toTimeLabel(): String {
+        val date = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault())
+        val pattern = if (date.toLocalDate() == LocalDate.now()) "HH:mm" else "dd.MM"
+        return date.format(DateTimeFormatter.ofPattern(pattern))
+    }
+
+    private fun UserDto.toContact(chat: List<MessageEntity>): Contact {
+        val last = chat.lastOrNull()
+        return Contact(
+            id = id,
+            name = username.capitalized(),
+            lastMessage = when {
+                last == null -> "Brak wiadomości"
+                last.senderId != id -> "Ty: ${last.text}"
+                else -> last.text
+            },
+            time = last?.sentAt?.toTimeLabel() ?: "",
+            isOnline = false,
+            unreadCount = chat.count { !it.isRead }
+        )
+    }
 }

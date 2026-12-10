@@ -14,5 +14,6 @@ data class MessageEntity(
     val chatId: String,
     val senderId: String,
     val text: String,
-    val sentAt: Long
+    val sentAt: Long,
+    val isRead: Boolean = true
 )

@@ -17,4 +17,10 @@ interface MessageDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(message: MessageEntity)
+
+    @Query("SELECT * FROM messages WHERE ownerId = :ownerId ORDER BY sentAt")
+    fun observeAll(ownerId: String): Flow<List<MessageEntity>>
+
+    @Query("UPDATE messages SET isRead = 1 WHERE ownerId = :ownerId AND chatId = :chatId AND isRead = 0")
+    suspend fun markChatRead(ownerId: String, chatId: String)
 }

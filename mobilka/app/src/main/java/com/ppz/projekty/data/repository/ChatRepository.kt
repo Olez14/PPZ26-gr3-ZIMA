@@ -11,6 +11,6 @@ interface ChatRepository {
     suspend fun refreshContacts(): Result<Unit>
     fun observeMessages(chatId: String): Flow<List<Message>>
     suspend fun sendMessage(chatId: String, text: String): Result<Unit>
-
     suspend fun receiveMessages()
+    suspend fun markChatRead(chatId: String)
 }

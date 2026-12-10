@@ -131,8 +131,11 @@ private fun ContactRow(
     contact: Contact,
     onClick: () -> Unit
 ) {
+    val hasUnread = contact.unreadCount > 0
+
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
+        highlighted = hasUnread,
         onClick = onClick
     ) {
         Row(
@@ -156,7 +159,9 @@ private fun ContactRow(
                 Text(
                     text = contact.lastMessage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (hasUnread) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -169,9 +174,10 @@ private fun ContactRow(
                 Text(
                     text = contact.time,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    color = if (hasUnread) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
-                if (contact.unreadCount > 0) {
+                if (hasUnread) {
                     UnreadBadge(count = contact.unreadCount)
                 }
             }

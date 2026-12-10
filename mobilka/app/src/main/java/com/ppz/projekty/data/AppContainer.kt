@@ -66,7 +66,7 @@ object AppContainer {
     private val sessionStore by lazy { SessionStore(appContext) }
 
     private val database by lazy {
-        Room.databaseBuilder(appContext, AppDatabase::class.java, "projekt-y.db").build()
+        Room.databaseBuilder(appContext, AppDatabase::class.java, "projekt-y.db").fallbackToDestructiveMigration(dropAllTables = true).build()
     }
 
     private val messageSocket by lazy {

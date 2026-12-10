@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import com.ppz.projekty.BuildConfig
 import com.ppz.projekty.data.crypto.PlaintextCipher
+import com.ppz.projekty.data.crypto.SignalCipher
+import com.ppz.projekty.data.crypto.SignalStore
 import com.ppz.projekty.data.local.SessionStore
 import com.ppz.projekty.data.local.SettingsStore
 import com.ppz.projekty.data.local.db.AppDatabase
@@ -69,6 +71,8 @@ object AppContainer {
         Room.databaseBuilder(appContext, AppDatabase::class.java, "projekt-y.db").fallbackToDestructiveMigration(dropAllTables = true).build()
     }
 
+    private val signalStore by lazy { SignalStore(sessionStore, database.signalDao()) }
+
     private val messageSocket by lazy {
         MessageSocket(
             client = okHttpClient,
@@ -82,6 +86,7 @@ object AppContainer {
         ApiAuthRepository(
             api = apiService,
             sessionStore = sessionStore,
+            signalStore = signalStore,
             json = json
         )
     }
@@ -91,7 +96,7 @@ object AppContainer {
             api = apiService,
             session = authRepository.session,
             settings = settingsRepository.settings,
-            cipher = PlaintextCipher(),
+            cipher = SignalCipher(signalStore),
             socket = messageSocket,
             messageDao = database.messageDao()
         )

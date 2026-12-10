@@ -2,7 +2,7 @@ package com.ppz.projekty.data.crypto
 
 import android.util.Base64
 import org.signal.libsignal.protocol.IdentityKeyPair
-import org.signal.libsignal.protocol.ecc.ECKeyPair
+import org.signal.libsignal.protocol.ecc.Curve
 import org.signal.libsignal.protocol.state.PreKeyRecord
 import org.signal.libsignal.protocol.state.SignedPreKeyRecord
 import org.signal.libsignal.protocol.util.KeyHelper
@@ -31,15 +31,15 @@ object SignalKeyGenerator {
     }
 
     fun generateSignedPreKey(identity: IdentityKeyPair, keyId: Int): SignedPreKeyRecord {
-        val keyPair = ECKeyPair.generate()
+        val keyPair = Curve.generateKeyPair()
         val signature = identity.privateKey.calculateSignature(keyPair.publicKey.serialize())
         return SignedPreKeyRecord(keyId, System.currentTimeMillis(), keyPair, signature)
     }
 
     fun generateOneTimePreKeys(startId: Int, count: Int): List<PreKeyRecord> =
-        (startId until startId + count).map { id -> PreKeyRecord(id, ECKeyPair.generate()) }
+        (startId until startId + count).map { id -> PreKeyRecord(id, Curve.generateKeyPair()) }
 }
 
 fun ByteArray.toBase64(): String = Base64.encodeToString(this, Base64.NO_WRAP)
-
+fun String.fromBase64(): ByteArray = Base64.decode(this, Base64.NO_WRAP)
 fun ByteArray.toFingerprint(): String = drop(1).joinToString("") { "%02X".format(it) }.chunked(4).joinToString(" ")

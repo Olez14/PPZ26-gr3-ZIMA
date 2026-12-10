@@ -2,6 +2,7 @@ package com.ppz.projekty.data.repository
 
 import com.ppz.projekty.data.crypto.DeviceKeys
 import com.ppz.projekty.data.crypto.SignalKeyGenerator
+import com.ppz.projekty.data.crypto.SignalStore
 import com.ppz.projekty.data.crypto.toBase64
 import com.ppz.projekty.data.local.SessionStore
 import com.ppz.projekty.data.model.DeviceInfo
@@ -25,6 +26,7 @@ import java.io.IOException
 class ApiAuthRepository(
     private val api: ApiService,
     private val sessionStore: SessionStore,
+    private val signalStore: SignalStore,
     private val json: Json
 ) : AuthRepository {
 
@@ -98,6 +100,7 @@ class ApiAuthRepository(
             runCatching { api.logout(bearer) }
             throw e
         }
+        signalStore.clear()
         sessionStore.saveSession(response.userId, response.username, response.deviceId, response.token, keys)
     }
     private fun PreKeyRecord.toDto() =

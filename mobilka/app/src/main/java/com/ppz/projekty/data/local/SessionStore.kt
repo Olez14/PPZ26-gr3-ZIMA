@@ -1,6 +1,7 @@
 package com.ppz.projekty.data.local
 
 import android.content.Context
+import android.util.Base64
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -8,16 +9,18 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ppz.projekty.data.crypto.DeviceKeys
 import com.ppz.projekty.data.crypto.SignalKeyGenerator
+import com.ppz.projekty.data.crypto.fromBase64
 import com.ppz.projekty.data.crypto.toBase64
 import com.ppz.projekty.data.crypto.toFingerprint
 import com.ppz.projekty.data.model.DeviceInfo
 import com.ppz.projekty.data.model.User
+import com.ppz.projekty.data.model.capitalized
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.signal.libsignal.protocol.IdentityKeyPair
 import org.signal.libsignal.protocol.state.PreKeyRecord
-import android.util.Base64
-import com.ppz.projekty.data.model.capitalized
+import org.signal.libsignal.protocol.state.SignedPreKeyRecord
 
 private val Context.sessionDataStore by preferencesDataStore(name = "session")
 
@@ -79,6 +82,28 @@ class SessionStore(private val context: Context) {
         }
     }
 
+    private suspend fun prefs() = context.sessionDataStore.data.first()
+
+    suspend fun identityKeyPair(): IdentityKeyPair? =
+        prefs()[identityKeyPairKey]?.let { IdentityKeyPair(it.fromBase64()) }
+
+    suspend fun registrationId(): Int? = prefs()[registrationIdKey]
+
+    suspend fun signedPreKey(): SignedPreKeyRecord? =
+        prefs()[signedPreKeyKey]?.let { SignedPreKeyRecord(it.fromBase64()) }
+
+    suspend fun oneTimePreKey(id: Int): PreKeyRecord? =
+        prefs()[oneTimePreKeysKey].orEmpty()
+            .map { PreKeyRecord(it.fromBase64()) }
+            .firstOrNull { it.id == id }
+
+    suspend fun removeOneTimePreKey(id: Int) {
+        context.sessionDataStore.edit { prefs ->
+            prefs[oneTimePreKeysKey] = prefs[oneTimePreKeysKey].orEmpty()
+                .filterNot { PreKeyRecord(it.fromBase64()).id == id }
+                .toSet()
+        }
+    }
     suspend fun clearSession() {
         context.sessionDataStore.edit { it.clear() }
     }

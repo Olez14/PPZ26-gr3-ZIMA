@@ -10,6 +10,8 @@ class EncryptedMessage(
 interface MessageCipher {
     suspend fun encrypt(recipient: String, device: DeviceBundleDto, text: String): EncryptedMessage
     suspend fun decrypt(sender: String, senderDeviceId: Int, type: Int, content: ByteArray): String
+
+    suspend fun reset(recipient: String) {}
 }
 
 
@@ -19,4 +21,5 @@ class PlaintextCipher : MessageCipher {
 
     override suspend fun decrypt(sender: String, senderDeviceId: Int, type: Int, content: ByteArray) =
         String(content, Charsets.UTF_8)
+
 }

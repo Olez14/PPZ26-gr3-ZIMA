@@ -1,6 +1,7 @@
 package com.ppz.projekty.data.repository
 
 import android.util.Base64
+import android.util.Log
 import com.ppz.projekty.data.crypto.MessageCipher
 import com.ppz.projekty.data.crypto.toBase64
 import com.ppz.projekty.data.local.db.MessageDao
@@ -123,6 +124,7 @@ class ApiChatRepository(
         } catch (e: HttpException) {
             if (e.code() != 409 && e.code() != 410) throw e
             devicesCache.remove(username)
+            cipher.reset(username)
             deliver(username, text)
         }
     }
@@ -166,12 +168,17 @@ class ApiChatRepository(
         val me = session.first() ?: return
 
         if (!messageDao.exists(dto.id)) {
-            val text = cipher.decrypt(
-                sender = senderName,
-                senderDeviceId = dto.senderDeviceId ?: 1,
-                type = dto.type,
-                content = Base64.decode(dto.content, Base64.NO_WRAP)
-            )
+            val text = runCatching {
+                cipher.decrypt(
+                    sender = senderName,
+                    senderDeviceId = dto.senderDeviceId ?: 1,
+                    type = dto.type,
+                    content = Base64.decode(dto.content, Base64.NO_WRAP)
+                )
+            }.getOrElse { e ->
+                Log.w("ApiChatRepository", "Nie udało się odszyfrować ${dto.id}", e)
+                "Nie udało się odszyfrować wiadomości"
+            }
             messageDao.insert(
                 MessageEntity(
                     id = dto.id,

@@ -26,3 +26,22 @@ data class KeysCountResponse(
     val count: Int
 )
 
+@Serializable
+data class KeyBundleRequest(
+    val username: String
+)
+
+@Serializable
+data class DeviceBundleDto(
+    val deviceId: Int,
+    val registrationId: Int,
+    val identityKey: String,
+    val signedPreKey: SignedPreKeyDto,
+    val oneTimePreKey: OneTimePreKeyDto? = null
+)
+
+@Serializable
+data class KeyBundleResponse(
+    val username: String,
+    val devices: List<DeviceBundleDto>
+)

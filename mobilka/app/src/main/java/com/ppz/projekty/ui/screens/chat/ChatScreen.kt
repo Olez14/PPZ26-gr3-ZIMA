@@ -3,6 +3,7 @@ package com.ppz.projekty.ui.screens.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -25,6 +27,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +60,13 @@ fun ChatScreen(
     onBackClick: () -> Unit
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val lastMessageId = uiState.messages.lastOrNull()?.id
+
+    LaunchedEffect(lastMessageId) {
+        if (lastMessageId != null) listState.animateScrollToItem(0)
+    }
+
     val contact = uiState.contact ?: return
 
     FlameBackground {
@@ -72,6 +82,7 @@ fun ChatScreen(
             ChatTopBar(contact = contact, onBackClick = onBackClick)
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f),
                 reverseLayout = true,
                 verticalArrangement = Arrangement.spacedBy(6.dp)

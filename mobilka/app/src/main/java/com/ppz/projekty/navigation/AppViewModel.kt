@@ -4,9 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ppz.projekty.data.model.User
 import com.ppz.projekty.data.repository.AuthRepository
+import com.ppz.projekty.data.repository.ChatRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -18,7 +19,8 @@ sealed interface SessionState {
 }
 
 class AppViewModel(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val chatRepository: ChatRepository
 ) : ViewModel() {
 
     val sessionState: StateFlow<SessionState> = authRepository.session
@@ -30,7 +32,12 @@ class AppViewModel(
         )
     init {
         viewModelScope.launch {
-            sessionState.filterIsInstance<SessionState.LoggedIn>().collect { authRepository.refillPreKeysIfNeeded() }
+            sessionState.collectLatest { state ->
+                if (state is SessionState.LoggedIn) {
+                    authRepository.refillPreKeysIfNeeded()
+                    chatRepository.receiveMessages()
+                }
+            }
         }
     }
 

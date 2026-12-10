@@ -1,9 +1,14 @@
 package com.ppz.projekty.data.remote
 
+import com.ppz.projekty.data.remote.dto.AckRequest
 import com.ppz.projekty.data.remote.dto.AuthRequest
 import com.ppz.projekty.data.remote.dto.AuthResponse
+import com.ppz.projekty.data.remote.dto.KeyBundleRequest
+import com.ppz.projekty.data.remote.dto.KeyBundleResponse
 import com.ppz.projekty.data.remote.dto.KeysCountResponse
 import com.ppz.projekty.data.remote.dto.KeysUploadRequest
+import com.ppz.projekty.data.remote.dto.ReceivedMessageDto
+import com.ppz.projekty.data.remote.dto.SendMessageRequest
 import com.ppz.projekty.data.remote.dto.UserDto
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -30,5 +35,17 @@ interface ApiService {
 
     @GET("keys/count")
     suspend fun getKeysCount(): KeysCountResponse
+
+    @POST("keys/username")
+    suspend fun getKeyBundle(@Body body: KeyBundleRequest): KeyBundleResponse
+
+    @POST("messages/send")
+    suspend fun sendMessage(@Body body: SendMessageRequest)
+
+    @GET("messages")
+    suspend fun fetchMessages(): List<ReceivedMessageDto>
+
+    @POST("messages/ack")
+    suspend fun ackMessages(@Body body: AckRequest)
 }
 

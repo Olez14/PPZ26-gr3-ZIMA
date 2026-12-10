@@ -23,7 +23,9 @@ import com.ppz.projekty.ui.screens.main.MainScreen
 
 @Composable
 fun AppNavHost(){
-    val appViewModel: AppViewModel = viewModel { AppViewModel(AppContainer.authRepository) }
+    val appViewModel: AppViewModel = viewModel {
+        AppViewModel(AppContainer.authRepository, AppContainer.chatRepository)
+    }
     val sessionState by appViewModel.sessionState.collectAsStateWithLifecycle()
 
     if (sessionState is SessionState.Loading) {

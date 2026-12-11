@@ -1,6 +1,7 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createPool, Pool, PoolConnection  } from 'mysql2/promise';
+import { readFileSync } from 'node:fs';
 
 export type Db = Pick<Pool, 'execute'>;
 
@@ -9,6 +10,8 @@ export class DatabaseService implements OnModuleDestroy {
   readonly pool: Pool;
 
   constructor(config: ConfigService) {
+    const caPath = config.get<string>('DB_SSL_CA');
+    
     this.pool = createPool({
       host: config.get<string>('DB_HOST'),
       port: Number(config.get('DB_PORT')),
@@ -19,6 +22,7 @@ export class DatabaseService implements OnModuleDestroy {
       supportBigNumbers: true,
       bigNumberStrings: true,
       timezone: 'Z',
+      ssl: caPath ? { ca: readFileSync(caPath) } : undefined,
     });
   }
 

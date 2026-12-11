@@ -1,5 +1,6 @@
 import { ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect, SubscribeMessage, WebSocketGateway } from '@nestjs/websockets';
 import { SkipThrottle } from '@nestjs/throttler';
+import { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { AuthTokensRepository } from '../auth/auth.repository';
@@ -7,17 +8,46 @@ import { ConnectionsService } from './connections.service';
 import { MessagesService } from './messages.service';
 
 const AUTH_TIMEOUT_MS = 5000; //TIMEOUT AUTH_TIMEOUT_MS milisekund na wysłanie tokenu
+const PING_INTERVAL_MS = 30000;
 
 @SkipThrottle() //Skip globalnego Throttlera
 @WebSocketGateway({ path: '/ws', maxPayload: 64 * 1024 })
-export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy {
+
+  private readonly alive = new Map<WebSocket, boolean>();
+  private pingTimer?: NodeJS.Timeout;
+
   constructor(
     private readonly tokens: AuthTokensRepository,
     private readonly messages: MessagesService,
     private readonly connections: ConnectionsService,
   ) {}
 
+  onModuleInit() {
+    this.pingTimer = setInterval(() => this.checkConnections(), PING_INTERVAL_MS);
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.pingTimer);
+  }
+
+  private checkConnections() {
+    for (const [client, isAlive] of this.alive) {
+      if (!isAlive) {
+        this.alive.delete(client);
+        client.terminate(); //Zamykamy połączenie
+        continue;
+      }
+      this.alive.set(client, false);
+      client.ping();
+    }
+  }
+
+
   handleConnection(client: WebSocket) {
+    this.alive.set(client, true);
+    client.on('pong', () => this.alive.set(client, true));
+
     const timer = setTimeout(() => {
       if (this.connections.deviceOf(client) === undefined) {
         client.close(4401, 'Brak uwierzytelnienia');
@@ -28,6 +58,7 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
   }
 
   handleDisconnect(client: WebSocket) {
+    this.alive.delete(client);
     this.connections.unregister(client);
   }
 

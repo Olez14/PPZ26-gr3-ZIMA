@@ -8,6 +8,8 @@ import { DatabaseModule } from './database/database.module';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { DevicesModule } from './devices/devices.module';
+import { KeysModule } from './keys/keys.module';
+import { MessagesModule } from './messages/messages.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -16,12 +18,12 @@ import { DevicesModule } from './devices/devices.module';
     ]),
     DatabaseModule, 
     UsersModule, 
-    AuthModule, DevicesModule
+    AuthModule, DevicesModule, KeysModule, MessagesModule
   ],
   controllers: [AppController],
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
-  ],
+  ]
 })
 export class AppModule {}

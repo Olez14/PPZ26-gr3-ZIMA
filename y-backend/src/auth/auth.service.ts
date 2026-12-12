@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { randomBytes, createHash } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { UsersRepository } from '../users/users.repository';
@@ -42,18 +37,18 @@ export class AuthService {
     device: { registrationId: number; identityKeyPublic: Buffer },
   ): Promise<{ deviceId: number; token: string }> {
 
-    const { maxId, count } = await this.devices.stats(conn, userId);
+    const { maxId, count } = await this.devices.stats(userId, conn);
     if (count >= MAX_DEVICES) {
       throw new ConflictException('Osiągnięto limit urządzeń');
     }
     const deviceId = maxId + 1;
 
-    const devicePk = await this.devices.create(conn, {
+    const devicePk = await this.devices.create({
       userId,
       deviceId,
       registrationId: device.registrationId,
       identityKeyPublic: device.identityKeyPublic,
-    });
+    }, conn);
 
     const token = randomBytes(32);
     const tokenHash = createHash('sha256').update(token).digest();

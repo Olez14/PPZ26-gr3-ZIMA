@@ -21,15 +21,62 @@
   <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
   [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
 
-## Description
+# Projekt Y
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Backend szyfrowanego komunikatora opartego na protokole Signal. Serwer pełni rolę katalogu kluczy publicznych i kolejki dostarczania. **Nie zna treści wiadomości ani kluczy prywatnych.** Całe szyfrowanie ( na X3DH i Double Ratchet) odbywa się na urządzeniach klientów, a serwer przechowuje wyłącznie klucze publiczne i zaszyfrowane bloby.
+
+## Wykorzystywane technologie
+
+| Element | Technologia |
+|---|---|
+| Framework | NestJS 11 (adapter Fastify) |
+| Język | TypeScript (tryb `strict`) |
+| Baza danych | MySQL 8 (InnoDB), surowy SQL przez `mysql2`, bez żadnego ORM |
+| Hasła | Argon2id (`@node-rs/argon2`) |
+| Limity żądań | `@nestjs/throttler` |
+| Konfiguracja | `@nestjs/config` (plik `.env`) |
+
+## Struktura projektu
+
+```
+src/
+  database/   pool połączeń MySQL i transakcje (withTransaction)
+  auth/       rejestracja, logowanie, wylogowanie, AuthGuard, tokeny
+  users/      repozytorium użytkowników
+  devices/    repozytorium urządzeń
+  keys/       signed prekeys, one-time prekeys, prekey bundle
+  messages/   kolejka wiadomości: wysyłanie, odbiór, ACK
+```
 
 ## Project setup
 
 ```bash
 $ npm install
 ```
+
+Utwórz plik `.env` w głównym folderze (wzór w `.env.example`):
+
+```
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=
+DB_PASSWORD=
+DB_NAME=
+```
+
+## API
+
+Endpointy oznaczone jako chronione wymagają nagłówka z tokenem autoryzacyjnym. Token zwracają `register` i `login` (tylko raz). Dane binarne przesyłane są w base64 jako string.
+
+| Metoda | Ścieżka | Dostęp | Opis |
+|---|---|---|---|
+| POST | `/auth/register` | publiczny | utworzenie konta i pierwszego urządzenia |
+| POST | `/auth/login` | publiczny | logowanie, tworzy nowe urządzenie i token |
+| POST | `/auth/logout` | chroniony | usuwa token i urządzenie wraz z jego kluczami i kolejką |
+| PUT | `/keys` | chroniony | wgranie signed prekey i paczki one-time prekeys |
+| GET | `/keys/count` | chroniony | liczba pozostałych one-time prekeys |
+| POST | `/keys/username` | chroniony | prekey wszystkich urządzeń użytkownika (`username` w body) |
+| POST | `/messages/send` | chroniony | wysłanie wiadomości do wszystkich urządzeń odbiorcy |
 
 ## Compile and run the project
 

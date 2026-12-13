@@ -1,0 +1,31 @@
+diff --git a/node_modules/@privacyresearch/libsignal-protocol-typescript/lib/session-cipher.js b/node_modules/@privacyresearch/libsignal-protocol-typescript/lib/session-cipher.js
+index e0fce9d..ae0e99b 100644
+--- a/node_modules/@privacyresearch/libsignal-protocol-typescript/lib/session-cipher.js
++++ b/node_modules/@privacyresearch/libsignal-protocol-typescript/lib/session-cipher.js
+@@ -209,7 +209,7 @@ class SessionCipher {
+             const view = new Uint8Array(buffer);
+             const version = view[0];
+             const messageData = view.slice(1);
+-            if ((version & 0xf) > 3 || version >> 4 < 3) {
++            if ((version & 0xf) > 4 || version >> 4 < 3) {
+                 // min version > 3 or max version < 3
+                 throw new Error('Incompatible version number on PreKeyWhisperMessage');
+             }
+@@ -302,7 +302,7 @@ class SessionCipher {
+     doDecryptWhisperMessage(messageBytes, session) {
+         return __awaiter(this, void 0, void 0, function* () {
+             const version = new Uint8Array(messageBytes)[0];
+-            if ((version & 0xf) > 3 || version >> 4 < 3) {
++            if ((version & 0xf) > 4 || version >> 4 < 3) {
+                 // min version > 3 or max version < 3
+                 throw new Error('Incompatible version number on WhisperMessage ' + version);
+             }
+@@ -340,7 +340,7 @@ class SessionCipher {
+             const macInput = new Uint8Array(messageProto.byteLength + 33 * 2 + 1);
+             macInput.set(new Uint8Array(session.indexInfo.remoteIdentityKey));
+             macInput.set(new Uint8Array(ourIdentityKey.pubKey), 33);
+-            macInput[33 * 2] = (3 << 4) | 3;
++            macInput[33 * 2] = version;
+             macInput.set(new Uint8Array(messageProto), 33 * 2 + 1);
+             yield Internal.verifyMAC(macInput.buffer, keys[1], mac, 8);
+             const plaintext = yield Internal.crypto.decrypt(keys[0], (0, helpers_1.uint8ArrayToArrayBuffer)(message.ciphertext), keys[2].slice(0, 16));

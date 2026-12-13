@@ -9,7 +9,7 @@ import {
   SessionRecordType,
 } from '@privacyresearch/libsignal-protocol-typescript';
 
-const API_URL = 'http://localhost:3001';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 // --- Konwersje ArrayBuffer <-> Base64 ---
 export function arrayBufferToBase64(buf: ArrayBuffer): string {

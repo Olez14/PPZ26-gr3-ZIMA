@@ -17,27 +17,56 @@ import {
   ShieldCheck,
   Sparkles,
   Settings,
-  Copy,
-  KeyRound,
+  RefreshCw,
+  X,
 } from 'lucide-react';
+import {
+  prepareSignalRegistration,
+  uploadPreKeys,
+  encryptAndSendMessage,
+  decryptIncomingMessage,
+  resetSignalState,
+  IncomingServerMessage,
+} from './lib/signal';
 import './whispers.css';
 
-const API_URL = 'http://localhost:3001';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+const WS_URL = `${API_URL.replace(/^http/, 'ws')}/ws`;
 const USERNAME_RE = /^[a-z0-9_]{3,16}$/;
 
-function generateSignalDevicePayload(): { registrationId: number; identityKey: string } {
-  const registrationId = Math.floor(Math.random() * 16384);
-  const keyBytes = new Uint8Array(33);
-  keyBytes[0] = 0x05;
-  window.crypto.getRandomValues(keyBytes.subarray(1));
+const EMOJI_LIST = [
+  '😀', '😂', '😅', '😍', '😎', '🤔',
+  '🔥', '❤️', '👍', '🎉', '🚀', '🔒',
+  '👀', '🙏', '✨', '😭', '🤝', '👏',
+  '💯', '🥳', '🫡', '☕', '💻', '⚡',
+];
 
-  const identityKey = btoa(String.fromCharCode(...keyBytes));
-  localStorage.setItem('whispers_public_key', identityKey);
-  return { registrationId, identityKey };
+function playNotificationSound() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(587.33, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.18);
+  } catch {
+    // Przeglądarka blokuje dźwięk przed pierwszą interakcją użytkownika
+  }
 }
 
 interface Contact {
   id: string;
+  username?: string;
   name: string;
   handle: string;
   initials: string;
@@ -59,39 +88,36 @@ interface Message {
 }
 
 const DIRECT_CONTACTS: Contact[] = [
-  { id: '1', name: 'Wiktor M.', handle: '@wiktor.mob', initials: 'WM', online: false, lastMessage: 'Hej! Czy to zadowoli wielmożne państwo?', time: '15:20', avatarGrad: 'avatar-grad-3' },
-  { id: '2', name: 'Ewa M.', handle: '@ewa.po', initials: 'EM', online: true, lastMessage: 'JD.', time: '17:04', unread: 2, avatarGrad: 'avatar-grad-1' },
-  { id: '3', name: 'Oliwier P.', handle: '@oliwier.be', initials: 'OP', online: true, lastMessage: 'Kanał z Oliwier P. jest zabezpieczony szyfrowaniem E2EE.', time: '16:51', avatarGrad: 'avatar-grad-2' },
-  { id: '4', name: 'Samuel Z.', handle: '@samuel.sm', initials: 'SZ', online: true, lastMessage: 'Jestem rudy', time: '14:12', unread: 1, avatarGrad: 'avatar-grad-4' },
-  { id: '5', name: 'Krzysztof Krawczyk', handle: '@kacper', initials: 'KK', online: true, lastMessage: 'Parostatkiem w piękny rejs', time: '13:45', avatarGrad: 'avatar-grad-5' },
-  { id: '6', name: 'Adam Małysz', handle: '@maja', initials: 'AM', online: false, lastMessage: '151.5m w Willingen', time: '12:30', avatarGrad: 'avatar-grad-6' },
-  { id: '7', name: 'Robert Kubica', handle: '@tomek', initials: 'RK', online: true, lastMessage: 'Niecierpię Andory', time: '11:05', avatarGrad: 'avatar-grad-2' },
-  { id: '8', name: 'Mao Zedong', handle: '@zosia', initials: 'MZ', online: false, lastMessage: 'hmm', time: 'Wczoraj', avatarGrad: 'avatar-grad-3' },
-  { id: '9', name: 'Norbert Gierczak', handle: '@filip', initials: 'NG', online: true, lastMessage: 'JDJDJD', time: 'Wczoraj', avatarGrad: 'avatar-grad-4' },
-  { id: '10', name: 'Sebastian Rakieta', handle: '@natalia', initials: 'SR', online: true, lastMessage: 'dzien dobry.', time: 'Wczoraj', avatarGrad: 'avatar-grad-6' },
+  { id: '1', name: 'Wiktor M.', handle: '@wiktor', initials: 'WM', online: true, lastMessage: 'Sprawdzimy dzisiaj testy na nowym buildzie?', time: '15:20', avatarGrad: 'avatar-grad-3' },
+  { id: '2', name: 'Ewa M.', handle: '@ewa', initials: 'EM', online: true, lastMessage: 'Wrzucam poprawki do prezentacji za 10 min.', time: '17:04', unread: 2, avatarGrad: 'avatar-grad-1' },
+  { id: '3', name: 'Oliwier P.', handle: '@oliwier', initials: 'OP', online: true, lastMessage: 'Endpointy /messages i /keys już stoją.', time: '16:51', avatarGrad: 'avatar-grad-2' },
+  { id: '4', name: 'Samuel Z.', handle: '@samuel', initials: 'SZ', online: true, lastMessage: 'Zamykamy tablicę zadań przed poniedziałkiem.', time: '14:12', unread: 1, avatarGrad: 'avatar-grad-4' },
+  { id: '5', name: 'Kacper K.', handle: '@kacper', initials: 'KK', online: true, lastMessage: 'Wszystko działa płynnie na nowej bazie.', time: '13:45', avatarGrad: 'avatar-grad-5' },
+  { id: '6', name: 'Maja W.', handle: '@maja', initials: 'MW', online: false, lastMessage: 'Dzięki za pomoc z konfiguracją!', time: '12:30', avatarGrad: 'avatar-grad-6' },
+  { id: '7', name: 'Tomasz R.', handle: '@tomek', initials: 'TR', online: true, lastMessage: 'Widzimy się na wykładzie o 10:00.', time: '11:05', avatarGrad: 'avatar-grad-2' },
+  { id: '8', name: 'Zofia N.', handle: '@zosia', initials: 'ZN', online: false, lastMessage: 'Podesłałam notatki z ostatniego spotkania.', time: 'Wczoraj', avatarGrad: 'avatar-grad-3' },
+  { id: '9', name: 'Filip G.', handle: '@filip', initials: 'FG', online: true, lastMessage: 'Daj znać jak zmergujesz brancha.', time: 'Wczoraj', avatarGrad: 'avatar-grad-4' },
+  { id: '10', name: 'Natalia S.', handle: '@natalia', initials: 'NS', online: true, lastMessage: 'Cześć, masz chwilę rzucić okiem na UI?', time: 'Wczoraj', avatarGrad: 'avatar-grad-6' },
 ];
 
-const GROUP_CONTACTS: Contact[] = [
-  { id: 'g1', name: 'Projekt PPZ', handle: '5 członków', initials: 'PP', online: true, lastMessage: 'To dobrze, że dobrze.', time: '17:08', unread: 3, avatarGrad: 'avatar-grad-2', isGroup: true },
+const INITIAL_GROUP_CONTACTS: Contact[] = [
+  { id: 'g1', name: 'Projekt PPZ', handle: '5 członków', initials: 'PP', online: true, lastMessage: 'Gotowe do prezentacji w poniedziałek.', time: '17:08', unread: 1, avatarGrad: 'avatar-grad-2', isGroup: true },
 ];
 
 const INITIAL_MESSAGES: Record<string, Message[]> = {
   '1': [
-    { id: 'm1', sender: 'other', text: 'Hej! Czy to zadowoli wielmożne państwo?', time: '16:58' },
-    { id: 'm2', sender: 'me', text: 'Nic tutaj jeszcze nie działa.', time: '17:00', status: 'read' },
-    { id: 'm3', sender: 'other', text: 'Za to się świeci.', time: '17:03', status: 'read' },
-    { id: 'm5', sender: 'other', text: 'Więc jest jak ma być.', time: '17:04' },
+    { id: 'm1', sender: 'other', text: 'Hej, jak idzie integracja z nowym backendem?', time: '16:58' },
+    { id: 'm2', sender: 'me', text: 'Klucze X3DH i Double Ratchet już działają end-to-end.', time: '17:00', status: 'read' },
+    { id: 'm3', sender: 'other', text: 'Super, przetestujemy dzisiaj na dwóch urządzeniach.', time: '17:03' },
   ],
   '2': [
-    { id: 'm6', sender: 'other', text: 'JD.', time: '16:45' },
-    { id: 'm7', sender: 'me', text: 'Przyjdź na IEMa, powiedz to samo. Tacy ludzi jak ty istnieją tylko w internecie.', time: '16:48', status: 'delivered' },
-    { id: 'm8', sender: 'other', text: 'A potem przyleciał smok i...', time: '16:51' },
+    { id: 'm6', sender: 'other', text: 'Wrzucam poprawki do prezentacji za 10 min.', time: '16:45' },
+    { id: 'm7', sender: 'me', text: 'Jasne, daj znać jak będzie na dysku.', time: '16:48', status: 'delivered' },
   ],
   'g1': [
-    { id: 'm9', sender: 'other', text: 'Hej. Co tam?', time: '17:01' },
-    { id: 'm10', sender: 'me', text: 'Dobrze, a u ciebie?', time: '17:05', status: 'read' },
-    { id: 'm11', sender: 'other', text: 'Też dobrze.', time: '17:08' },
-    { id: 'm12', sender: 'me', text: 'To dobrze, że dobrze.', time: '17:10', status: 'read' },
+    { id: 'm9', sender: 'other', text: 'Hej wszystkim, backend i szyfrowanie są już spięte?', time: '17:01' },
+    { id: 'm10', sender: 'me', text: 'Tak, wiadomości przechodzą przez bazę w pełni zaszyfrowane.', time: '17:05', status: 'read' },
+    { id: 'm11', sender: 'other', text: 'Gotowe do prezentacji w poniedziałek.', time: '17:08' },
   ],
 };
 
@@ -188,7 +214,9 @@ function DualKineticContacts({
   if (filtered.length === 0) {
     return (
       <div className="kinetic-empty">
-        Brak wyników dla &ldquo;{searchQuery}&rdquo;
+        {searchQuery
+          ? `Brak wyników dla "${searchQuery}"`
+          : 'Brak innych kont — kliknij odśwież'}
       </div>
     );
   }
@@ -269,6 +297,7 @@ function DualKineticContacts({
 
 export default function WhispersApp() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [authForm, setAuthForm] = useState({
     username: 'mikolaj',
@@ -277,34 +306,75 @@ export default function WhispersApp() {
   });
   const [authError, setAuthError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [isRefreshingUsers, setIsRefreshingUsers] = useState(false);
   const [currentUser, setCurrentUser] = useState({ id: '', name: 'Mikołaj', handle: '@mikolaj' });
 
   // Stany panelu ustawień
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [userStatus, setUserStatus] = useState<'online' | 'away' | 'offline'>('online');
   const [avatarGrad, setAvatarGrad] = useState('avatar-grad-1');
-  const [accentTheme, setAccentTheme] = useState('Ognisty Bursztyn');
+  const [accentTheme, setAccentTheme] = useState('Pomarańczowy');
   const [fontStyle, setFontStyle] = useState('Geist Sans');
   const [flameAnim, setFlameAnim] = useState(true);
-  const [soundEnabled, setSoundEnabled] = useState(false);
-  const [disappearingTimer, setDisappearingTimer] = useState('Wyłączone');
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   const [navTab, setNavTab] = useState<'direct' | 'groups'>('direct');
   const [directContacts, setDirectContacts] = useState<Contact[]>(DIRECT_CONTACTS);
+  const [groupContacts, setGroupContacts] = useState<Contact[]>(INITIAL_GROUP_CONTACTS);
   const [activeContact, setActiveContact] = useState<Contact>(DIRECT_CONTACTS[0]);
   const [searchQuery, setSearchQuery] = useState('');
   const [messagesByChat, setMessagesByChat] = useState<Record<string, Message[]>>(INITIAL_MESSAGES);
   const [draft, setDraft] = useState('');
+  const [isEmojiOpen, setIsEmojiOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  // Modal tworzenia grupy (lokalnie)
+  const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
 
-  const currentContacts = navTab === 'direct' ? directContacts : GROUP_CONTACTS;
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const contactsRef = useRef<Contact[]>(directContacts);
+  contactsRef.current = directContacts;
+
+  const activeContactIdRef = useRef(activeContact.id);
+  activeContactIdRef.current = activeContact.id;
+
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+
+  // Licznik nieprzeczytanych w tytule karty przeglądarki: "(2) Whispers"
+  useEffect(() => {
+    if (!isLoggedIn) {
+      document.title = 'Whispers';
+      return;
+    }
+    const totalUnread = directContacts.reduce((sum, c) => sum + (c.unread || 0), 0);
+    document.title = totalUnread > 0 ? `(${totalUnread}) Whispers` : 'Whispers';
+  }, [directContacts, isLoggedIn]);
+
+  const handleSelectContact = (contact: Contact) => {
+    setActiveContact(contact);
+    if (contact.isGroup) {
+      setGroupContacts((prev) =>
+        prev.map((c) => (c.id === contact.id ? { ...c, unread: 0 } : c))
+      );
+    } else {
+      setDirectContacts((prev) =>
+        prev.map((c) => (c.id === contact.id ? { ...c, unread: 0 } : c))
+      );
+    }
+  };
+
+  const currentContacts = navTab === 'direct' ? directContacts : groupContacts;
   const currentMessages = messagesByChat[activeContact.id] || [
     {
       id: 'init-e2ee',
       sender: 'other',
-      text: `Kanał z ${activeContact.name} jest zabezpieczony szyfrowaniem E2EE.`,
+      text: activeContact.isGroup
+        ? `Utworzono lokalny pokój grupowy „${activeContact.name}”.`
+        : `Kanał z ${activeContact.name} jest zabezpieczony szyfrowaniem E2EE.`,
       time: 'Teraz',
     },
   ];
@@ -318,40 +388,178 @@ export default function WhispersApp() {
     setTimeout(() => setToast(null), 2600);
   };
 
-  const loadUsersFromDb = async (myUserId: string, token?: string) => {
+  const loadUsersFromDb = async (myUserId: string, token?: string, isManualRefresh = false) => {
+    if (isManualRefresh) setIsRefreshingUsers(true);
     try {
       const headers: Record<string, string> = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
       const res = await fetch(`${API_URL}/users`, { headers });
-      if (!res.ok) return;
+      if (!res.ok) {
+        if (isManualRefresh) showToast('Nie udało się odświeżyć listy kontaktów');
+        return;
+      }
       const dbUsers: Array<{ id: string; username: string; identityKey?: string }> = await res.json();
+
+      const existingMap = new Map(contactsRef.current.map((c) => [c.id, c]));
 
       const mapped: Contact[] = dbUsers
         .filter((u) => String(u.id) !== myUserId)
-        .map((u, idx) => ({
-          id: String(u.id),
-          name: u.username.charAt(0).toUpperCase() + u.username.slice(1),
-          handle: `@${u.username}`,
-          initials: u.username.slice(0, 2).toUpperCase(),
-          online: true,
-          lastMessage: 'Klucz E2EE gotowy',
-          time: 'Baza',
-          avatarGrad: `avatar-grad-${(idx % 6) + 1}`,
-          identityKey: u.identityKey,
-        }));
+        .map((u, idx) => {
+          const id = u.username.toLowerCase();
+          const prev = existingMap.get(id);
+          return {
+            id,
+            username: id,
+            name: u.username.charAt(0).toUpperCase() + u.username.slice(1),
+            handle: `@${u.username}`,
+            initials: u.username.slice(0, 2).toUpperCase(),
+            online: true,
+            lastMessage: prev?.lastMessage || 'Klucz E2EE gotowy',
+            time: prev?.time || 'Baza',
+            unread: prev?.unread || 0,
+            avatarGrad: prev?.avatarGrad || `avatar-grad-${(idx % 6) + 1}`,
+            identityKey: u.identityKey,
+          };
+        });
 
       if (mapped.length > 0) {
         setDirectContacts(mapped);
-        setActiveContact(mapped[0]);
+        if (!isManualRefresh || !mapped.some((m) => m.id === activeContactIdRef.current)) {
+          setActiveContact(mapped[0]);
+        }
+        if (isManualRefresh) showToast(`Odświeżono listę znajomych (${mapped.length})`);
       } else {
-        setDirectContacts(DIRECT_CONTACTS);
-        showToast('Zarejestruj 2. konto, żeby zobaczyć prawdziwych użytkowników z bazy');
+        setDirectContacts([]);
+        showToast('Brak innych kont w bazie — zarejestruj 2. użytkownika');
       }
     } catch {
-      // Zostajemy na mockach
+      if (isManualRefresh) showToast('Brak połączenia z backendem');
+    } finally {
+      if (isManualRefresh) setIsRefreshingUsers(false);
     }
   };
+
+  // --- Odbieranie zaszyfrowanych wiadomości w czasie rzeczywistym przez WebSocket (/ws) ---
+  useEffect(() => {
+    if (!isLoggedIn || !authToken || currentUser.id === 'demo') return;
+
+    let cancelled = false;
+    let ws: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let decryptQueue = Promise.resolve();
+
+    const connect = () => {
+      if (cancelled) return;
+      ws = new WebSocket(WS_URL);
+
+      ws.onopen = () => {
+        ws?.send(JSON.stringify({ event: 'auth', data: { token: authToken } }));
+      };
+
+      ws.onmessage = (event) => {
+        let packet: { event?: string; data?: any };
+        try {
+          packet = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+
+        if (packet.event !== 'message' || !packet.data) return;
+        const msg: IncomingServerMessage = packet.data;
+
+        decryptQueue = decryptQueue.then(async () => {
+          if (cancelled) return;
+
+          const sender = (msg.senderUsername || 'nieznany').toLowerCase();
+          let plaintext: string;
+          try {
+            plaintext = await decryptIncomingMessage(msg);
+          } catch (err) {
+            console.error('Błąd deszyfrowania:', err);
+            plaintext = '🔒 [Nie udało się odszyfrować wiadomości]';
+          }
+
+          const date = msg.createdAt ? new Date(msg.createdAt) : new Date();
+          const timeStr = `${String(date.getHours()).padStart(2, '0')}:${String(
+            date.getMinutes()
+          ).padStart(2, '0')}`;
+
+          const chatMsg: Message = {
+            id: `srv-${msg.id}`,
+            sender: 'other',
+            text: plaintext,
+            time: timeStr,
+          };
+
+          const isFromOtherChat = sender !== activeContactIdRef.current;
+          const exists = contactsRef.current.some((c) => c.id === sender);
+
+          if (!exists && msg.senderUsername) {
+            const newContact: Contact = {
+              id: sender,
+              username: sender,
+              name: sender.charAt(0).toUpperCase() + sender.slice(1),
+              handle: `@${sender}`,
+              initials: sender.slice(0, 2).toUpperCase(),
+              online: true,
+              lastMessage: plaintext,
+              time: timeStr,
+              unread: isFromOtherChat ? 1 : 0,
+              avatarGrad: 'avatar-grad-2',
+            };
+            setDirectContacts((prev) => {
+              const hasOnlyMocks = prev.every((c) => !c.username);
+              return hasOnlyMocks ? [newContact] : [newContact, ...prev];
+            });
+          } else {
+            setDirectContacts((prev) =>
+              prev.map((c) =>
+                c.id === sender
+                  ? {
+                      ...c,
+                      lastMessage: plaintext,
+                      time: timeStr,
+                      unread: isFromOtherChat ? (c.unread || 0) + 1 : 0,
+                    }
+                  : c
+              )
+            );
+          }
+
+          if (isFromOtherChat) {
+            showToast(`Nowa wiadomość od @${sender}`);
+          }
+          if (soundEnabledRef.current && (isFromOtherChat || document.hidden)) {
+            playNotificationSound();
+          }
+
+          setMessagesByChat((prev) => ({
+            ...prev,
+            [sender]: [...(prev[sender] || []), chatMsg],
+          }));
+
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ event: 'ack', data: { ids: [msg.id] } }));
+          }
+        });
+      };
+
+      ws.onclose = (ev) => {
+        if (!cancelled && ev.code !== 4401 && ev.code !== 4001) {
+          reconnectTimer = setTimeout(connect, 3000);
+        }
+      };
+    };
+
+    connect();
+
+    return () => {
+      cancelled = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      ws?.close();
+    };
+  }, [isLoggedIn, authToken, currentUser.id]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -374,18 +582,17 @@ export default function WhispersApp() {
     setIsSubmitting(true);
     try {
       const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
-      const { registrationId, identityKey } = generateSignalDevicePayload();
-      const payload = {
-        username,
-        password: authForm.password,
-        registrationId,
-        identityKey,
-      };
+      const { registrationId, identityKey } = await prepareSignalRegistration();
 
       const res = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          username,
+          password: authForm.password,
+          registrationId,
+          identityKey,
+        }),
       });
 
       const data = await res.json().catch(() => ({}));
@@ -400,6 +607,8 @@ export default function WhispersApp() {
 
       if (data.token) {
         localStorage.setItem('whispers_token', data.token);
+        setAuthToken(data.token);
+        await uploadPreKeys(data.token);
       }
       if (data.deviceId !== undefined) {
         localStorage.setItem('whispers_device_id', String(data.deviceId));
@@ -418,18 +627,18 @@ export default function WhispersApp() {
       setIsLoggedIn(true);
       showToast(
         authMode === 'register'
-          ? `Zarejestrowano! ID: ${userId}, urządzenie #${data.deviceId ?? 1}`
-          : `Zalogowano jako @${finalUsername}`
+          ? `Zarejestrowano i wgrano klucze E2EE (urządzenie #${data.deviceId ?? 1})`
+          : `Zalogowano jako @${finalUsername} (klucze E2EE aktywne)`
       );
-    } catch {
-      setAuthError('Brak połączenia z backendem (czy stoi na localhost:3001 z CORS?)');
+    } catch (err: any) {
+      setAuthError(err?.message || 'Brak połączenia z backendem (czy stoi na localhost:3001?)');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleLogout = async () => {
-    const token = localStorage.getItem('whispers_token');
+    const token = authToken || localStorage.getItem('whispers_token');
     if (token) {
       await fetch(`${API_URL}/auth/logout`, {
         method: 'POST',
@@ -438,8 +647,12 @@ export default function WhispersApp() {
       localStorage.removeItem('whispers_token');
       localStorage.removeItem('whispers_device_id');
     }
+    resetSignalState();
+    setAuthToken(null);
     setIsSettingsOpen(false);
+    setIsEmojiOpen(false);
     setIsLoggedIn(false);
+    document.title = 'Whispers';
     showToast('Wylogowano i usunięto sesję urządzenia');
   };
 
@@ -450,36 +663,105 @@ export default function WhispersApp() {
       name: fallbackName.charAt(0).toUpperCase() + fallbackName.slice(1),
       handle: `@${fallbackName.toLowerCase()}`,
     });
+    setDirectContacts(DIRECT_CONTACTS);
+    setActiveContact(DIRECT_CONTACTS[0]);
     setIsLoggedIn(true);
     showToast('Tryb offline (demo bez backendu)');
   };
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleCreateLocalGroup = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.trim()) return;
+    const trimmed = newGroupName.trim();
+    if (!trimmed) return;
 
+    const totalMembers = selectedGroupMembers.length + 1;
+    const words = trimmed.split(/\s+/);
+    const initials =
+      words.length >= 2
+        ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+        : trimmed.slice(0, 2).toUpperCase();
+
+    const newGroup: Contact = {
+      id: `grp-${Date.now()}`,
+      name: trimmed,
+      handle: `${totalMembers} ${totalMembers === 1 ? 'członek' : 'członków'} · lokalnie`,
+      initials,
+      online: true,
+      lastMessage: 'Nowy pokój grupowy (UI)',
+      time: 'Teraz',
+      avatarGrad: `avatar-grad-${(groupContacts.length % 6) + 1}`,
+      isGroup: true,
+    };
+
+    setGroupContacts((prev) => [newGroup, ...prev]);
+    setNavTab('groups');
+    setActiveContact(newGroup);
+    setNewGroupName('');
+    setSelectedGroupMembers([]);
+    setIsGroupModalOpen(false);
+    showToast(`Utworzono grupę „${trimmed}” (tryb lokalny)`);
+  };
+
+  const toggleGroupMember = (id: string) => {
+    setSelectedGroupMembers((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleSendMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text || isSending) return;
+
+    setIsEmojiOpen(false);
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const chatId = activeContact.id;
+
+    if (authToken && currentUser.id !== 'demo' && activeContact.username && !activeContact.isGroup) {
+      setIsSending(true);
+      try {
+        await encryptAndSendMessage(activeContact.username, text, authToken);
+        const newMsg: Message = {
+          id: `msg-${Date.now()}`,
+          sender: 'me',
+          text,
+          time: timeStr,
+          status: 'delivered',
+        };
+        setMessagesByChat((prev) => ({
+          ...prev,
+          [chatId]: [...(prev[chatId] || []), newMsg],
+        }));
+        setDirectContacts((prev) =>
+          prev.map((c) => (c.id === chatId ? { ...c, lastMessage: `Ty: ${text}`, time: timeStr } : c))
+        );
+        setDraft('');
+      } catch (err: any) {
+        showToast(`Błąd wysyłania: ${err?.message || 'brak kluczy odbiorcy'}`);
+      } finally {
+        setIsSending(false);
+      }
+      return;
+    }
+
     const newMsg: Message = {
       id: `msg-${Date.now()}`,
       sender: 'me',
-      text: draft.trim(),
+      text,
       time: timeStr,
       status: 'delivered',
     };
-
-    const chatId = activeContact.id;
     setMessagesByChat((prev) => ({
       ...prev,
       [chatId]: [...(prev[chatId] || currentMessages), newMsg],
     }));
+    if (activeContact.isGroup) {
+      setGroupContacts((prev) =>
+        prev.map((g) => (g.id === chatId ? { ...g, lastMessage: `Ty: ${text}`, time: timeStr } : g))
+      );
+    }
     setDraft('');
-  };
-
-  const handleCopyPublicKey = () => {
-    const key = localStorage.getItem('whispers_public_key') || 'Brak wygenerowanego klucza w tej sesji';
-    navigator.clipboard.writeText(key);
-    showToast('Skopiowano 33-bajtowy klucz publiczny E2EE');
   };
 
   return (
@@ -539,7 +821,6 @@ export default function WhispersApp() {
           transition={{ duration: 0.6, delay: 0.05 }}
           className="left-sector"
         >
-          {/* JEDEN PANEL KTÓRY PŁYNNIE ROZCIĄGA SWOJĄ WYSOKOŚĆ OD GÓRY W DÓŁ */}
           <motion.div
             initial={false}
             animate={{
@@ -553,7 +834,6 @@ export default function WhispersApp() {
             }}
             className={`glass-panel profile-card ${isSettingsOpen ? 'profile-card--expanded' : ''}`}
           >
-            {/* GÓRNY PASEK — ZAWSZE PRZYKLEJONY DO GÓRY */}
             <div className="profile-top-bar">
               <div className="profile-info">
                 <div className="avatar-wrap">
@@ -603,7 +883,6 @@ export default function WhispersApp() {
               </div>
             </div>
 
-            {/* ZAWARTOŚĆ USTAWIEŃ — ODSŁANIA SIĘ WRAZ Z ROZCIĄGANIEM KARTY */}
             <AnimatePresence>
               {isSettingsOpen && (
                 <motion.div
@@ -683,12 +962,7 @@ export default function WhispersApp() {
                     <div className="settings-section">
                       <span className="settings-label">Motyw kolorystyczny</span>
                       <div className="settings-grid-2">
-                        {[
-                          'Pomarańczowy',
-                          'Niebieski',
-                          'Fioeltowy',
-                          'Zielony',
-                        ].map((theme) => (
+                        {['Pomarańczowy', 'Niebieski', 'Fioletowy', 'Zielony'].map((theme) => (
                           <button
                             key={theme}
                             type="button"
@@ -739,12 +1013,18 @@ export default function WhispersApp() {
                       </div>
 
                       <div className="settings-toggle-row">
-                        <span>Dźwięki powiadomień (wkrótce)</span>
+                        <span>Dźwięki powiadomień</span>
                         <button
                           type="button"
                           onClick={() => {
-                            setSoundEnabled((p) => !p);
-                            showToast('Moduł dźwięków wpadnie w kolejnym sprincie');
+                            const next = !soundEnabled;
+                            setSoundEnabled(next);
+                            if (next) playNotificationSound();
+                            showToast(
+                              next
+                                ? 'Powiadomienia dźwiękowe włączone'
+                                : 'Powiadomienia dźwiękowe wyłączone'
+                            );
                           }}
                           className={`settings-switch ${soundEnabled ? 'settings-switch--on' : ''}`}
                         >
@@ -766,7 +1046,7 @@ export default function WhispersApp() {
                         </div>
                         <div className="settings-info-row">
                           <span>Protokół klucza:</span>
-                          <span className="settings-info-val">Signal Curve25519 (33B)</span>
+                          <span className="settings-info-val">Signal X3DH + Double Ratchet</span>
                         </div>
                       </div>
                     </div>
@@ -776,7 +1056,6 @@ export default function WhispersApp() {
             </AnimatePresence>
           </motion.div>
 
-          {/* DOLNE PANELE — ZAWSZE NA SWOIM MIEJSCU, BEZ SKAKANIA */}
           <motion.div
             animate={{
               opacity: isSettingsOpen ? 0.12 : 1,
@@ -796,7 +1075,7 @@ export default function WhispersApp() {
                 <button
                   onClick={() => {
                     setNavTab('direct');
-                    if (directContacts[0]) setActiveContact(directContacts[0]);
+                    if (directContacts[0]) handleSelectContact(directContacts[0]);
                   }}
                   title="Wiadomości 1-na-1"
                   className="rail-btn"
@@ -817,9 +1096,9 @@ export default function WhispersApp() {
                 <button
                   onClick={() => {
                     setNavTab('groups');
-                    setActiveContact(GROUP_CONTACTS[0]);
+                    if (groupContacts[0]) handleSelectContact(groupContacts[0]);
                   }}
-                  title="Czaty grupowe (Sprint 3)"
+                  title="Czaty grupowe"
                   className="rail-btn"
                 >
                   {navTab === 'groups' && (
@@ -836,8 +1115,8 @@ export default function WhispersApp() {
                 </button>
 
                 <button
-                  onClick={() => showToast('Tworzenie pokoi grupowych wjeżdża w Sprincie 3')}
-                  title="Nowy pokój grupowy"
+                  onClick={() => setIsGroupModalOpen(true)}
+                  title="Utwórz nową grupę (lokalnie)"
                   className="rail-add-btn"
                 >
                   <Plus size={20} />
@@ -854,9 +1133,35 @@ export default function WhispersApp() {
                 <h2 className="contacts-title">
                   {navTab === 'direct' ? 'Znajomi' : 'Grupy'}
                 </h2>
-                <span className="contacts-online-count">
-                  {currentContacts.filter((c) => c.online).length} online
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span className="contacts-online-count">
+                    {currentContacts.filter((c) => c.online).length} online
+                  </span>
+                  {navTab === 'direct' && currentUser.id !== 'demo' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        loadUsersFromDb(currentUser.id, authToken || undefined, true)
+                      }
+                      disabled={isRefreshingUsers}
+                      title="Odśwież listę znajomych z bazy"
+                      className="icon-btn"
+                      style={{ width: '26px', height: '26px', padding: 0 }}
+                    >
+                      <motion.span
+                        animate={{ rotate: isRefreshingUsers ? 360 : 0 }}
+                        transition={{
+                          duration: 0.7,
+                          repeat: isRefreshingUsers ? Infinity : 0,
+                          ease: 'linear',
+                        }}
+                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <RefreshCw size={13} />
+                      </motion.span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="search-box">
@@ -873,7 +1178,7 @@ export default function WhispersApp() {
               <DualKineticContacts
                 contacts={currentContacts}
                 activeId={activeContact.id}
-                onSelect={setActiveContact}
+                onSelect={handleSelectContact}
                 searchQuery={searchQuery}
               />
             </div>
@@ -912,7 +1217,7 @@ export default function WhispersApp() {
 
             <div className="e2ee-pill">
               <Lock size={14} />
-              <span>Szyfrowane E2EE</span>
+              <span>{activeContact.isGroup ? 'Podgląd lokalny' : 'Szyfrowane E2EE'}</span>
             </div>
           </header>
 
@@ -920,7 +1225,9 @@ export default function WhispersApp() {
             <div className="e2ee-banner-wrap">
               <span className="e2ee-banner">
                 <Sparkles size={12} className="e2ee-banner-icon" />
-                Wiadomości w tym pokoju są szyfrowane kluczami po stronie klienta
+                {activeContact.isGroup
+                  ? 'Pokój grupowy działa lokalnie (E2EE grupowe wymaga protokołu Sender Keys)'
+                  : 'Wiadomości w tym pokoju są szyfrowane kluczami po stronie klienta'}
               </span>
             </div>
 
@@ -951,12 +1258,58 @@ export default function WhispersApp() {
             <div ref={messagesEndRef} />
           </div>
 
-          <form onSubmit={handleSendMessage} className="composer-form">
+          <form
+            onSubmit={handleSendMessage}
+            className="composer-form"
+            style={{ position: 'relative' }}
+          >
+            <AnimatePresence>
+              {isEmojiOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                  transition={{ duration: 0.16 }}
+                  className="glass-panel"
+                  style={{
+                    position: 'absolute',
+                    bottom: '74px',
+                    left: '20px',
+                    padding: '10px',
+                    borderRadius: '14px',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(6, 1fr)',
+                    gap: '4px',
+                    zIndex: 30,
+                  }}
+                >
+                  {EMOJI_LIST.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => setDraft((prev) => prev + emoji)}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        fontSize: '18px',
+                        padding: '6px',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        lineHeight: 1,
+                      }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
             <div className="composer-bar">
               <button
                 type="button"
-                onClick={() => showToast('Selektor emotek wchodzi w Sprincie 4')}
-                title="Emotki (Sprint 4)"
+                onClick={() => setIsEmojiOpen((prev) => !prev)}
+                title="Wstaw emotkę"
                 className="composer-emoji-btn"
               >
                 <Smile size={20} />
@@ -966,12 +1319,18 @@ export default function WhispersApp() {
                 type="text"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
+                onFocus={() => setIsEmojiOpen(false)}
                 placeholder={`Napisz zaszyfrowaną wiadomość do ${activeContact.name}...`}
                 className="composer-input"
               />
 
-              <motion.button whileTap={{ scale: 0.92 }} type="submit" className="composer-send-btn">
-                <span>Wyślij</span>
+              <motion.button
+                whileTap={{ scale: 0.92 }}
+                type="submit"
+                disabled={isSending}
+                className="composer-send-btn"
+              >
+                <span>{isSending ? '...' : 'Wyślij'}</span>
                 <Send size={14} />
               </motion.button>
             </div>
@@ -979,6 +1338,110 @@ export default function WhispersApp() {
         </motion.main>
       </motion.div>
 
+      {/* Modal tworzenia nowej grupy (lokalnie) */}
+      <AnimatePresence>
+        {isGroupModalOpen && isLoggedIn && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="modal-backdrop"
+            onClick={() => setIsGroupModalOpen(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 10 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              className="glass-panel modal-card"
+              onClick={(e) => e.stopPropagation()}
+              style={{ maxWidth: '400px' }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: '16px',
+                }}
+              >
+                <h2 className="modal-title" style={{ fontSize: '18px', margin: 0 }}>
+                  Nowa grupa (lokalnie)
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setIsGroupModalOpen(false)}
+                  className="icon-btn"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateLocalGroup} className="auth-form">
+                <div>
+                  <label className="form-label">Nazwa grupy</label>
+                  <input
+                    type="text"
+                    value={newGroupName}
+                    onChange={(e) => setNewGroupName(e.target.value)}
+                    placeholder="np. Zespół Frontend"
+                    maxLength={28}
+                    className="form-input"
+                    autoFocus
+                  />
+                </div>
+
+                <div>
+                  <label className="form-label">
+                    Dodaj uczestników ({selectedGroupMembers.length} wybranych)
+                  </label>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '6px',
+                      maxHeight: '130px',
+                      overflowY: 'auto',
+                      marginTop: '6px',
+                    }}
+                  >
+                    {directContacts.length === 0 ? (
+                      <span style={{ fontSize: '12px', color: '#a1a1aa' }}>
+                        Brak znajomych na liście — grupa powstanie z Tobą jako jedynym członkiem.
+                      </span>
+                    ) : (
+                      directContacts.map((c) => {
+                        const selected = selectedGroupMembers.includes(c.id);
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => toggleGroupMember(c.id)}
+                            className={`settings-pill ${selected ? 'settings-pill--active' : ''}`}
+                          >
+                            {c.name}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
+                  type="submit"
+                  disabled={!newGroupName.trim()}
+                  className="auth-submit-btn"
+                >
+                  Utwórz grupę
+                </motion.button>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal logowania i rejestracji */}
       <AnimatePresence>
         {!isLoggedIn && (
           <motion.div

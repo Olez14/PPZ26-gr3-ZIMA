@@ -30,7 +30,7 @@ import {
 } from './lib/signal';
 import './whispers.css';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+const API_URL = 'https://ppz26-gr3-zima-production.up.railway.app';
 const WS_URL = `${API_URL.replace(/^http/, 'ws')}/ws`;
 const USERNAME_RE = /^[a-z0-9_]{3,16}$/;
 

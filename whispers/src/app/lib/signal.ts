@@ -9,9 +9,7 @@ import {
   SessionRecordType,
 } from '@privacyresearch/libsignal-protocol-typescript';
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || 'https://ppz26-gr3-zima-production.up.railway.app';
-
+const API_URL = 'https://ppz26-gr3-zima-production.up.railway.app';
 // --- Konwersje ArrayBuffer <-> Base64 ---
 export function arrayBufferToBase64(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);

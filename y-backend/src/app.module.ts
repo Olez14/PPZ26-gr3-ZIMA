@@ -10,6 +10,7 @@ import { AuthModule } from './auth/auth.module';
 import { DevicesModule } from './devices/devices.module';
 import { KeysModule } from './keys/keys.module';
 import { MessagesModule } from './messages/messages.module';
+import { GroupsModule } from './groups/groups.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -18,7 +19,7 @@ import { MessagesModule } from './messages/messages.module';
     ]),
     DatabaseModule, 
     UsersModule, 
-    AuthModule, DevicesModule, KeysModule, MessagesModule
+    AuthModule, DevicesModule, KeysModule, MessagesModule, GroupsModule
   ],
   controllers: [AppController],
   providers: [

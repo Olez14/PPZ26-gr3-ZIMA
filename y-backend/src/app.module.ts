@@ -11,6 +11,8 @@ import { DevicesModule } from './devices/devices.module';
 import { KeysModule } from './keys/keys.module';
 import { MessagesModule } from './messages/messages.module';
 import { GroupsModule } from './groups/groups.module';
+import { UsersApiModule } from './users/users-api.module';
+
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -19,7 +21,7 @@ import { GroupsModule } from './groups/groups.module';
     ]),
     DatabaseModule, 
     UsersModule, 
-    AuthModule, DevicesModule, KeysModule, MessagesModule, GroupsModule
+    AuthModule, DevicesModule, KeysModule, MessagesModule, GroupsModule, UsersApiModule
   ],
   controllers: [AppController],
   providers: [

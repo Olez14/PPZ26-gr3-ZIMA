@@ -1,11 +1,14 @@
-import {Controller, Get} from '@nestjs/common';
+import {Controller, Get, UseGuards} from '@nestjs/common';
 import { UsersRepository } from './users.repository';
+import { AuthGuard } from '../auth/auth.guard';
+
 
 @Controller("users")
 export class UsersController {
     constructor(private readonly users: UsersRepository){}
 
-    @Get()
+  @UseGuards(AuthGuard)
+  @Get()
   async findAll() {
     const rows = await this.users.findAll();
     return rows.map((u) => ({

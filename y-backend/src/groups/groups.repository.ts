@@ -71,4 +71,67 @@ export class GroupsRepository {
     );
     return rows;
   }
+
+  //Blokuje wiersz grupy az do końca transakcji
+  async lockGroup(groupId: string, db: Db): Promise<boolean> {
+    const [rows] = await db.execute<RowDataPacket[]>(
+      `SELECT id FROM chat_groups WHERE id = ? FOR UPDATE`,
+      [groupId],
+    );
+    return rows.length > 0;
+  }
+
+  async findRole(groupId: string, userId: string, db: Db): Promise<number | null> {
+    const [rows] = await db.execute<RowDataPacket[]>(
+      `SELECT role FROM chat_group_members WHERE group_id = ? AND user_id = ?`,
+      [groupId, userId],
+    );
+    if (rows.length === 0) {
+      return null;
+    }
+    return Number(rows[0].role);
+  }
+
+  async countMembers(groupId: string, db: Db): Promise<number> {
+    const [rows] = await db.execute<RowDataPacket[]>(
+      `SELECT COUNT(*) AS cnt FROM chat_group_members WHERE group_id = ?`,
+      [groupId],
+    );
+    return Number(rows[0].cnt);
+  }
+
+  async countAdmins(groupId: string, db: Db): Promise<number> {
+    const [rows] = await db.execute<RowDataPacket[]>(
+      `SELECT COUNT(*) AS cnt FROM chat_group_members WHERE group_id = ? AND role = 1`, [groupId]);
+    return Number(rows[0].cnt);
+  }
+
+  async removeMember(groupId: string, userId: string, db: Db): Promise<void> {
+    await db.execute(
+      `DELETE FROM chat_group_members WHERE group_id = ? AND user_id = ?`, [groupId, userId]);
+  }
+
+  async setRole(groupId: string, userId: string, role: number, db: Db): Promise<void> {
+    await db.execute(
+      `UPDATE chat_group_members SET role = ? WHERE group_id = ? AND user_id = ?`, [role, groupId, userId]);
+  }
+
+  async updateMetadata(groupId: string, metadata: Buffer, db: Db): Promise<void> {
+    await db.execute(`UPDATE chat_groups SET encrypted_metadata = ? WHERE id = ?`, [metadata, groupId]);
+  }
+
+  async deleteGroup(groupId: string, db: Db): Promise<void> {
+    await db.execute(`DELETE FROM chat_group_members WHERE group_id = ?`, [groupId]);
+    await db.execute(`DELETE FROM chat_groups WHERE id = ?`, [groupId]);
+  }
+
+  async getVersion(groupId: string, db: Db): Promise<number> {
+    const [rows] = await db.execute<RowDataPacket[]> (`SELECT version FROM chat_groups WHERE id = ?`, [groupId]);
+    return Number(rows[0].version);
+  }
+
+  async bumpVersion(groupId: string, db: Db): Promise<number> {
+    await db.execute(`UPDATE chat_groups SET version = version + 1 WHERE id = ?`,[groupId]);
+    return this.getVersion(groupId, db);
+  }
 }

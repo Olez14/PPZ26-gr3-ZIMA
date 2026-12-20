@@ -319,21 +319,25 @@ export default function WhispersApp() {
 
   // Stany panelu ustawień
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [userStatus, setUserStatus] = useState<'online' | 'away' | 'offline'>('online');
+  const [manualStatus, setManualStatus] = useState<'online' | 'away' | 'offline' | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
+  const userStatus: 'online' | 'away' | 'offline' =
+    manualStatus ?? (wsConnected ? 'online' : 'offline');
+
   const [avatarGrad, setAvatarGrad] = useState('avatar-grad-1');
   const [accentTheme, setAccentTheme] = useState<string>('ember');
 
-useEffect(() => {
-  const saved = localStorage.getItem('whispers_theme');
-  if (saved && THEMES.some((t) => t.id === saved)) {
-    setAccentTheme(saved);
-  }
-}, []);
+  useEffect(() => {
+    const saved = localStorage.getItem('whispers_theme');
+    if (saved && THEMES.some((t) => t.id === saved)) {
+      setAccentTheme(saved);
+    }
+  }, []);
 
-useEffect(() => {
-  document.documentElement.setAttribute('data-theme', accentTheme);
-  localStorage.setItem('whispers_theme', accentTheme);
-}, [accentTheme]);
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', accentTheme);
+    localStorage.setItem('whispers_theme', accentTheme);
+  }, [accentTheme]);
 
   const [fontStyle, setFontStyle] = useState('Geist Sans');
   const [flameAnim, setFlameAnim] = useState(true);
@@ -363,6 +367,8 @@ useEffect(() => {
 
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
+
+  const onlineUsersRef = useRef<Set<string>>(new Set());
 
   // Licznik nieprzeczytanych w tytule karty przeglądarki: "(2) Whispers"
   useEffect(() => {
@@ -434,7 +440,7 @@ useEffect(() => {
             name: u.username.charAt(0).toUpperCase() + u.username.slice(1),
             handle: `@${u.username}`,
             initials: u.username.slice(0, 2).toUpperCase(),
-            online: true,
+            online: onlineUsersRef.current.has(id),
             lastMessage: prev?.lastMessage || 'Klucz E2EE gotowy',
             time: prev?.time || 'Baza',
             unread: prev?.unread || 0,
@@ -460,7 +466,7 @@ useEffect(() => {
     }
   };
 
-  // --- Odbieranie zaszyfrowanych wiadomości w czasie rzeczywistym przez WebSocket (/ws) ---
+  // --- Odbieranie zaszyfrowanych wiadomości i statusów obecności przez WebSocket (/ws) ---
   useEffect(() => {
     if (!isLoggedIn || !authToken || currentUser.id === 'demo') return;
 
@@ -482,6 +488,45 @@ useEffect(() => {
         try {
           packet = JSON.parse(event.data);
         } catch {
+          return;
+        }
+
+        if (packet.event === 'auth' && packet.data?.ok) {
+          setWsConnected(true);
+          return;
+        }
+
+        if (packet.event === 'presence_snapshot' && Array.isArray(packet.data?.online)) {
+          const onlineSet = new Set<string>(
+            packet.data.online.map((u: string) => u.toLowerCase())
+          );
+          onlineUsersRef.current = onlineSet;
+
+          setDirectContacts((prev) =>
+            prev.map((c) => ({ ...c, online: onlineSet.has(c.id) }))
+          );
+          setActiveContact((prev) =>
+            prev.isGroup ? prev : { ...prev, online: onlineSet.has(prev.id) }
+          );
+          return;
+        }
+
+        if (packet.event === 'presence' && typeof packet.data?.username === 'string') {
+          const uname = packet.data.username.toLowerCase();
+          const isOnline = Boolean(packet.data.online);
+
+          if (isOnline) {
+            onlineUsersRef.current.add(uname);
+          } else {
+            onlineUsersRef.current.delete(uname);
+          }
+
+          setDirectContacts((prev) =>
+            prev.map((c) => (c.id === uname ? { ...c, online: isOnline } : c))
+          );
+          setActiveContact((prev) =>
+            !prev.isGroup && prev.id === uname ? { ...prev, online: isOnline } : prev
+          );
           return;
         }
 
@@ -522,7 +567,7 @@ useEffect(() => {
               name: sender.charAt(0).toUpperCase() + sender.slice(1),
               handle: `@${sender}`,
               initials: sender.slice(0, 2).toUpperCase(),
-              online: true,
+              online: onlineUsersRef.current.has(sender),
               lastMessage: plaintext,
               time: timeStr,
               unread: isFromOtherChat ? 1 : 0,
@@ -566,6 +611,7 @@ useEffect(() => {
       };
 
       ws.onclose = (ev) => {
+        setWsConnected(false);
         if (!cancelled && ev.code !== 4401 && ev.code !== 4001) {
           reconnectTimer = setTimeout(connect, 3000);
         }
@@ -576,6 +622,7 @@ useEffect(() => {
 
     return () => {
       cancelled = true;
+      setWsConnected(false);
       if (reconnectTimer) clearTimeout(reconnectTimer);
       ws?.close();
     };
@@ -668,6 +715,9 @@ useEffect(() => {
       localStorage.removeItem('whispers_device_id');
     }
     resetSignalState();
+    onlineUsersRef.current.clear();
+    setWsConnected(false);
+    setManualStatus(null);
     setAuthToken(null);
     setIsSettingsOpen(false);
     setIsEmojiOpen(false);
@@ -685,6 +735,7 @@ useEffect(() => {
     });
     setDirectContacts(DIRECT_CONTACTS);
     setActiveContact(DIRECT_CONTACTS[0]);
+    setWsConnected(true);
     setIsLoggedIn(true);
     showToast('Tryb offline (demo bez backendu)');
   };
@@ -916,7 +967,9 @@ useEffect(() => {
 
                   <div className="settings-scroll">
                     <div className="settings-section">
-                      <span className="settings-label">Status obecności</span>
+                      <span className="settings-label">
+                        Status obecności 
+                      </span>
                       <div className="settings-grid-3">
                         {(
                           [
@@ -929,8 +982,13 @@ useEffect(() => {
                             key={st.id}
                             type="button"
                             onClick={() => {
-                              setUserStatus(st.id);
-                              showToast(`Status: ${st.label}`);
+                              if (manualStatus === st.id) {
+                                setManualStatus(null);
+                                showToast('Status: Auto (WebSocket)');
+                              } else {
+                                setManualStatus(st.id);
+                                showToast(`Status: ${st.label} (ręczny)`);
+                              }
                             }}
                             className={`settings-pill ${
                               userStatus === st.id ? 'settings-pill--active' : ''
@@ -979,30 +1037,30 @@ useEffect(() => {
                       </div>
                     </div>
 
-                   <div className="settings-section">
-                        <span className="settings-label">Motyw kolorystyczny</span>
-                        <div className="settings-grid-2">
-                          {THEMES.map((t) => (
-                            <button
-                              key={t.id}
-                              type="button"
-                              onClick={() => {
-                                setAccentTheme(t.id);
-                                showToast(`Motyw: ${t.label}`);
-                              }}
-                              className={`settings-pill ${
-                                accentTheme === t.id ? 'settings-pill--active' : ''
-                              }`}
-                            >
-                              <span
-                                className="theme-swatch-dual"
-                                style={{ background: `linear-gradient(135deg, ${t.c1} 50%, ${t.c2} 50%)` }}
-                              />
-                              <span>{t.label}</span>
-                            </button>
-                          ))}
-                        </div>
+                    <div className="settings-section">
+                      <span className="settings-label">Motyw kolorystyczny</span>
+                      <div className="settings-grid-2">
+                        {THEMES.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              setAccentTheme(t.id);
+                              showToast(`Motyw: ${t.label}`);
+                            }}
+                            className={`settings-pill ${
+                              accentTheme === t.id ? 'settings-pill--active' : ''
+                            }`}
+                          >
+                            <span
+                              className="theme-swatch-dual"
+                              style={{ background: `linear-gradient(135deg, ${t.c1} 50%, ${t.c2} 50%)` }}
+                            />
+                            <span>{t.label}</span>
+                          </button>
+                        ))}
                       </div>
+                    </div>
 
                     <div className="settings-section">
                       <span className="settings-label">Czcionka interfejsu</span>

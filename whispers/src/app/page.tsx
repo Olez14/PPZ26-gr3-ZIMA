@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Flame,
   Lock,
   MessageSquare,
   Users,
@@ -67,7 +66,6 @@ function playNotificationSound() {
     osc.start();
     osc.stop(ctx.currentTime + 0.18);
   } catch {
-    // Przeglądarka blokuje dźwięk przed pierwszą interakcją użytkownika
   }
 }
 
@@ -302,7 +300,7 @@ function DualKineticContacts({
   );
 }
 
-export default function WhispersApp() {
+export default function KubicaApp() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -317,7 +315,6 @@ export default function WhispersApp() {
   const [isRefreshingUsers, setIsRefreshingUsers] = useState(false);
   const [currentUser, setCurrentUser] = useState({ id: '', name: 'Mikołaj', handle: '@mikolaj' });
 
-  // Stany panelu ustawień
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [manualStatus, setManualStatus] = useState<'online' | 'away' | 'offline' | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
@@ -353,7 +350,6 @@ export default function WhispersApp() {
   const [isEmojiOpen, setIsEmojiOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Modal tworzenia grupy (lokalnie)
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
@@ -370,14 +366,13 @@ export default function WhispersApp() {
 
   const onlineUsersRef = useRef<Set<string>>(new Set());
 
-  // Licznik nieprzeczytanych w tytule karty przeglądarki: "(2) Whispers"
   useEffect(() => {
     if (!isLoggedIn) {
-      document.title = 'Whispers';
+      document.title = 'Kubica';
       return;
     }
     const totalUnread = directContacts.reduce((sum, c) => sum + (c.unread || 0), 0);
-    document.title = totalUnread > 0 ? `(${totalUnread}) Whispers` : 'Whispers';
+    document.title = totalUnread > 0 ? `(${totalUnread}) Kubica` : 'Kubica';
   }, [directContacts, isLoggedIn]);
 
   const handleSelectContact = (contact: Contact) => {
@@ -466,7 +461,6 @@ export default function WhispersApp() {
     }
   };
 
-  // --- Odbieranie zaszyfrowanych wiadomości i statusów obecności przez WebSocket (/ws) ---
   useEffect(() => {
     if (!isLoggedIn || !authToken || currentUser.id === 'demo') return;
 
@@ -722,7 +716,7 @@ export default function WhispersApp() {
     setIsSettingsOpen(false);
     setIsEmojiOpen(false);
     setIsLoggedIn(false);
-    document.title = 'Whispers';
+    document.title = 'Kubica';
     showToast('Wylogowano i usunięto sesję urządzenia');
   };
 
@@ -932,7 +926,7 @@ export default function WhispersApp() {
                         : 'Offline'}
                     </span>
                   </div>
-                  <p className="profile-handle">{currentUser.handle} · Whispers</p>
+                  <p className="profile-handle">{currentUser.handle} · Kubica</p>
                 </div>
               </div>
 
@@ -968,7 +962,7 @@ export default function WhispersApp() {
                   <div className="settings-scroll">
                     <div className="settings-section">
                       <span className="settings-label">
-                        Status obecności 
+                        Status obecności
                       </span>
                       <div className="settings-grid-3">
                         {(
@@ -1149,7 +1143,7 @@ export default function WhispersApp() {
             <div className="glass-panel nav-rail">
               <div className="nav-rail-top">
                 <div className="brand-mark">
-                  <Flame size={20} />
+                  <img src="/kubica.png" alt="Kubica" className="brand-logo-img" />
                 </div>
 
                 <div className="rail-divider" />
@@ -1545,9 +1539,9 @@ export default function WhispersApp() {
 
               <div className="modal-brand">
                 <div className="modal-logo">
-                  <Flame size={28} />
+                  <img src="/kubica.png" alt="Kubica" className="modal-logo-img" />
                 </div>
-                <h1 className="modal-title">Whispers</h1>
+                <h1 className="modal-title">Kubica</h1>
                 <p className="modal-subtitle">
                   <Lock size={12} className="modal-subtitle-icon" />
                   Szyfrowany komunikator czasu rzeczywistego
@@ -1637,7 +1631,7 @@ export default function WhispersApp() {
                   {isSubmitting
                     ? 'Łączenie z serwerem...'
                     : authMode === 'login'
-                    ? 'Wejdź do Whispers'
+                    ? 'Wejdź do Kubica'
                     : 'Utwórz szyfrowane konto'}
                 </motion.button>
 

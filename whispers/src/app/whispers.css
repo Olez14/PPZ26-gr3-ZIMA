@@ -584,14 +584,28 @@ body {
 .brand-mark {
   width: 44px;
   height: 44px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.26), rgba(var(--accent-deep-rgb), 0.28));
-  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border-radius: 50%;
+  border: 1.5px solid rgba(var(--accent-rgb), 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent-soft);
-  box-shadow: 0 0 24px rgba(var(--accent-rgb), 0.3);
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 0 22px rgba(var(--accent-rgb), 0.35);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.brand-mark:hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 28px rgba(var(--accent-rgb), 0.55);
+}
+
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.08);
+  display: block;
 }
 
 .rail-divider {
@@ -1193,16 +1207,25 @@ body {
 }
 
 .modal-logo {
-  width: 56px;
-  height: 56px;
-  border-radius: 18px;
-  background: linear-gradient(135deg, rgb(var(--accent-rgb)), rgb(var(--accent-deep-rgb)));
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid rgba(var(--accent-rgb), 0.65);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
+  overflow: hidden;
+  background: #000;
   box-shadow: 0 0 35px rgba(var(--accent-rgb), 0.5);
   margin-bottom: 12px;
+}
+
+.modal-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.08);
+  display: block;
 }
 
 .modal-title {

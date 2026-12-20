@@ -41,6 +41,13 @@ const EMOJI_LIST = [
   '💯', '🥳', '🫡', '☕', '💻', '⚡',
 ];
 
+const THEMES = [
+  { id: 'ember', label: 'Bursztyn', c1: '#f97316', c2: '#b91c1c' },
+  { id: 'royal', label: 'Królewski', c1: '#F5D042', c2: '#0A174E' },
+  { id: 'forest', label: 'Leśny', c1: '#CED46A', c2: '#07553B' },
+  { id: 'mocha', label: 'Kawowy', c1: '#F9EBDE', c2: '#815854' },
+] as const;
+
 function playNotificationSound() {
   try {
     const AudioCtx =
@@ -314,7 +321,20 @@ export default function WhispersApp() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [userStatus, setUserStatus] = useState<'online' | 'away' | 'offline'>('online');
   const [avatarGrad, setAvatarGrad] = useState('avatar-grad-1');
-  const [accentTheme, setAccentTheme] = useState('Pomarańczowy');
+  const [accentTheme, setAccentTheme] = useState<string>('ember');
+
+useEffect(() => {
+  const saved = localStorage.getItem('whispers_theme');
+  if (saved && THEMES.some((t) => t.id === saved)) {
+    setAccentTheme(saved);
+  }
+}, []);
+
+useEffect(() => {
+  document.documentElement.setAttribute('data-theme', accentTheme);
+  localStorage.setItem('whispers_theme', accentTheme);
+}, [accentTheme]);
+
   const [fontStyle, setFontStyle] = useState('Geist Sans');
   const [flameAnim, setFlameAnim] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -959,26 +979,30 @@ export default function WhispersApp() {
                       </div>
                     </div>
 
-                    <div className="settings-section">
-                      <span className="settings-label">Motyw kolorystyczny</span>
-                      <div className="settings-grid-2">
-                        {['Pomarańczowy', 'Niebieski', 'Fioletowy', 'Zielony'].map((theme) => (
-                          <button
-                            key={theme}
-                            type="button"
-                            onClick={() => {
-                              setAccentTheme(theme);
-                              showToast(`Motyw „${theme}” (podgląd UI)`);
-                            }}
-                            className={`settings-pill ${
-                              accentTheme === theme ? 'settings-pill--active' : ''
-                            }`}
-                          >
-                            {theme}
-                          </button>
-                        ))}
+                   <div className="settings-section">
+                        <span className="settings-label">Motyw kolorystyczny</span>
+                        <div className="settings-grid-2">
+                          {THEMES.map((t) => (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => {
+                                setAccentTheme(t.id);
+                                showToast(`Motyw: ${t.label}`);
+                              }}
+                              className={`settings-pill ${
+                                accentTheme === t.id ? 'settings-pill--active' : ''
+                              }`}
+                            >
+                              <span
+                                className="theme-swatch-dual"
+                                style={{ background: `linear-gradient(135deg, ${t.c1} 50%, ${t.c2} 50%)` }}
+                              />
+                              <span>{t.label}</span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
 
                     <div className="settings-section">
                       <span className="settings-label">Czcionka interfejsu</span>

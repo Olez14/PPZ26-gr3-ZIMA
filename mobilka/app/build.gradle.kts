@@ -4,7 +4,7 @@ val localProps = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-val apiBaseUrl: String = localProps.getProperty("api.baseUrl") ?: "http://10.0.2.2:3001/"
+val apiBaseUrl: String = localProps.getProperty("api.baseUrl") ?: "https://ppz26-gr3-zima-production.up.railway.app/"
 
 plugins {
     alias(libs.plugins.android.application)

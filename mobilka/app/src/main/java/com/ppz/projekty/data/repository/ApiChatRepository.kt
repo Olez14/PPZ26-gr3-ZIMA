@@ -20,6 +20,8 @@ import com.ppz.projekty.data.remote.dto.OutgoingMessageDto
 import com.ppz.projekty.data.remote.dto.ReceivedMessageDto
 import com.ppz.projekty.data.remote.dto.SendMessageRequest
 import com.ppz.projekty.data.remote.dto.UserDto
+import com.ppz.projekty.data.remote.dto.PresenceEvent
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -52,6 +54,8 @@ class ApiChatRepository(
     private val users = MutableStateFlow<List<UserDto>>(emptyList())
     private val devicesCache = mutableMapOf<String, List<DeviceBundleDto>>()
 
+    private val onlineUsers = MutableStateFlow<Set<String>>(emptySet())
+
     override fun observeCurrentUser(): Flow<User?> = combine(session, settings) { user, settings -> user?.withSettings(settings) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,13 +66,13 @@ class ApiChatRepository(
         }
 
     override fun observeContacts(): Flow<List<Contact>> =
-        combine(users, session, myMessages) { users, me, messages ->
+        combine(users, session, myMessages, onlineUsers) { users, me, messages, online ->
             val byChat = messages.groupBy { it.chatId }
             users
                 .filter { it.id != me?.id }
                 .map { user -> user to byChat[user.id].orEmpty() }
                 .sortedByDescending { (_, chat) -> chat.lastOrNull()?.sentAt ?: 0L }
-                .map { (user, chat) -> user.toContact(chat) }
+                .map { (user, chat) -> user.toContact(chat, isOnline = user.username in online) }
         }
 
     override suspend fun markChatRead(chatId: String) {
@@ -148,6 +152,7 @@ class ApiChatRepository(
     override suspend fun receiveMessages() {
         coroutineScope {
             launch { socket.incoming.collect { handleIncoming(it) } }
+            launch { socket.presence.collect { handlePresence(it) }}
 
             try {
                 while (true) {
@@ -198,6 +203,15 @@ class ApiChatRepository(
         runCatching { Instant.parse(this).toEpochMilli() }
             .getOrDefault(System.currentTimeMillis())
 
+    private fun handlePresence(event: PresenceEvent) {
+        when (event) {
+            is PresenceEvent.Snapshot -> onlineUsers.value = event.online
+            is PresenceEvent.Changed -> onlineUsers.update { current ->
+                if (event.online) current + event.username else current - event.username
+            }
+        }
+    }
+
     private fun MessageEntity.toMessage() = Message(
         id = id,
         chatId = chatId,
@@ -211,7 +225,7 @@ class ApiChatRepository(
         return date.format(DateTimeFormatter.ofPattern(pattern))
     }
 
-    private fun UserDto.toContact(chat: List<MessageEntity>): Contact {
+    private fun UserDto.toContact(chat: List<MessageEntity>, isOnline: Boolean): Contact {
         val last = chat.lastOrNull()
         return Contact(
             id = id,
@@ -222,7 +236,7 @@ class ApiChatRepository(
                 else -> last.text
             },
             time = last?.sentAt?.toTimeLabel() ?: "",
-            isOnline = false,
+            isOnline = isOnline,
             unreadCount = chat.count { !it.isRead }
         )
     }

@@ -2,6 +2,9 @@ package com.ppz.projekty.data.remote
 
 import android.util.Log
 import com.ppz.projekty.data.remote.dto.AckRequest
+import com.ppz.projekty.data.remote.dto.PresenceDto
+import com.ppz.projekty.data.remote.dto.PresenceEvent
+import com.ppz.projekty.data.remote.dto.PresenceSnapshotDto
 import com.ppz.projekty.data.remote.dto.ReceivedMessageDto
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +43,8 @@ class MessageSocket(
 
     private val channel = Channel<ReceivedMessageDto>(Channel.UNLIMITED)
     val incoming: Flow<ReceivedMessageDto> = channel.receiveAsFlow()
+    private val presenceChannel = Channel<PresenceEvent>(Channel.UNLIMITED)
+    val presence: Flow<PresenceEvent> = presenceChannel.receiveAsFlow()
 
     suspend fun connect() {
         if (socket != null) return
@@ -52,19 +57,29 @@ class MessageSocket(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                val envelope = json.decodeFromString<SocketEnvelope>(text)
-                if (envelope.event == "message") {
-                    channel.trySend(json.decodeFromJsonElement<ReceivedMessageDto>(envelope.data))
-                }
+                runCatching {
+                    val envelope = json.decodeFromString<SocketEnvelope>(text)
+                    when (envelope.event) {
+                        "message" -> channel.trySend(json.decodeFromJsonElement<ReceivedMessageDto>(envelope.data))
+                        "presence" -> {
+                            val dto = json.decodeFromJsonElement<PresenceDto>(envelope.data)
+                            presenceChannel.trySend(PresenceEvent.Changed(dto.username, dto.online))
+                        }
+                        "presence_snapshot" -> {
+                            val dto = json.decodeFromJsonElement<PresenceSnapshotDto>(envelope.data)
+                            presenceChannel.trySend(PresenceEvent.Snapshot(dto.online.toSet()))
+                        }
+                    }
+                }.onFailure { Log.w("MessageSocket", "Nie udało się obsłużyć zdarzenia", it) }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 Log.w("MessageSocket", "Błąd połączenia", t)
-                if (socket === webSocket) socket = null
+                if (socket === webSocket) dropped()
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (socket === webSocket) socket = null
+                if (socket === webSocket) dropped()
             }
         })
     }
@@ -75,7 +90,12 @@ class MessageSocket(
 
     fun disconnect() {
         socket?.close(1000, "Koniec")
+        dropped()
+    }
+
+    private fun dropped() {
         socket = null
+        presenceChannel.trySend(PresenceEvent.Snapshot(emptySet()))
     }
 
     private fun event(name: String, data: JsonElement): String =

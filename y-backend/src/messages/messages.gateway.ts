@@ -6,6 +6,7 @@ import { WebSocket } from 'ws';
 import { AuthTokensRepository } from '../auth/auth.repository';
 import { ConnectionsService } from './connections.service';
 import { MessagesService } from './messages.service';
+import { PresenceService } from './presence.service';
 
 const AUTH_TIMEOUT_MS = 5000; //TIMEOUT AUTH_TIMEOUT_MS milisekund na wysłanie tokenu
 const PING_INTERVAL_MS = 30000;
@@ -21,6 +22,7 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
     private readonly tokens: AuthTokensRepository,
     private readonly messages: MessagesService,
     private readonly connections: ConnectionsService,
+    private readonly presence: PresenceService,
   ) {}
 
   onModuleInit() {
@@ -60,6 +62,7 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
   handleDisconnect(client: WebSocket) {
     this.alive.delete(client);
     this.connections.unregister(client);
+    this.presence.disconnected(client);
   }
 
   @SubscribeMessage('auth')
@@ -81,10 +84,19 @@ export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect
       return;
     }
 
+    if (client.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
     const devicePk = String(row.device_pk);
 
     this.connections.register(devicePk, client);
+    this.presence.connected(row.username, client);
     this.connections.push(devicePk, 'auth', { ok: true });
+
+    this.connections.push(devicePk, 'presence_snapshot', {
+      online: this.presence.onlineUsernames(),
+    });
 
     const backlog = await this.messages.fetch(devicePk);
     for (const message of backlog) {
